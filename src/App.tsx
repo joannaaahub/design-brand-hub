@@ -578,6 +578,7 @@ export default function App() {
 
   // Modal Supabase & Toast
   const [showSupabaseModal, setShowSupabaseModal] = useState(false);
+  const [brandToDelete, setBrandToDelete] = useState(null);
   const [sqlCopied, setSqlCopied] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -882,6 +883,19 @@ export default function App() {
     showToast('Brand baru ditambahkan — silakan langsung edit di kanan!');
   };
 
+  // Hapus Brand secara permanen dari state & localStorage
+  const handleConfirmDeleteBrand = () => {
+    if (!brandToDelete) return;
+    const updatedBrands = brands.filter((b) => b.id !== brandToDelete.id);
+    setBrands(updatedBrands);
+    if (activeBrandId === brandToDelete.id) {
+      setActiveBrandId(updatedBrands[0]?.id || null);
+      setIsEditing(false);
+    }
+    showToast(`Brand "${brandToDelete.name}" berhasil dihapus.`);
+    setBrandToDelete(null);
+  };
+
   // Helper copy ke clipboard
   const copyToClipboard = async (text, msg) => {
     try {
@@ -932,7 +946,7 @@ export default function App() {
       {/* ALWAYS-VISIBLE LEFT SIDEBAR (Narrower 238px, no truncation) */}
       <aside className="w-[238px] min-w-[238px] shrink-0 min-h-screen bg-[#F5F5F3] flex flex-col px-3.5 pt-6 pb-5 sticky top-0 h-screen">
         {/* 1. Top Brand Wordmark */}
-        <div className="mb-6 px-1">
+        <div className="mb-10 px-1 pt-1">
           <NarrativLogo
             customLogo={customLogo}
             onUploadLogo={(dataUrl) => {
@@ -971,45 +985,52 @@ export default function App() {
                       name={brand.iconName}
                       className="w-3.5 h-3.5 text-[#111111] shrink-0"
                     />
-                    <span className="text-[13px] font-medium text-[#111111] whitespace-nowrap">
+                    <span className="text-[13px] font-medium text-[#111111] whitespace-nowrap truncate">
                       {brand.name}
                     </span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveBrandId(null)}
-                    title="Deselect brand"
-                    className="w-7 h-7 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex items-center justify-center text-neutral-500 hover:text-neutral-900 shrink-0 transition-colors"
+                    onClick={() => setBrandToDelete(brand)}
+                    title={`Hapus brand ${brand.name}`}
+                    className="w-7 h-7 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex items-center justify-center text-neutral-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition-colors"
                   >
-                    <X className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               );
             }
 
             return (
-              <button
-                key={brand.id}
-                type="button"
-                onClick={() => {
-                  setActiveBrandId(brand.id);
-                  setCategoryFilter('All');
-                }}
-                className="w-full flex items-center justify-between gap-1.5 bg-black/[0.03] hover:bg-black/[0.06] rounded-full py-2 px-3 text-left transition-all"
-              >
-                <div className="flex items-center gap-2 min-w-0">
+              <div key={brand.id} className="group flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveBrandId(brand.id);
+                    setCategoryFilter('All');
+                  }}
+                  className="flex-1 min-w-0 flex items-center gap-2 bg-black/[0.03] hover:bg-black/[0.06] rounded-full py-2 px-3 text-left transition-all"
+                >
                   <BrandIcon
                     name={brand.iconName}
                     className="w-3.5 h-3.5 text-neutral-500 shrink-0"
                   />
-                  <span className="text-[13px] font-normal text-neutral-700 whitespace-nowrap">
+                  <span className="text-[13px] font-normal text-neutral-700 whitespace-nowrap truncate">
                     {brand.name}
                   </span>
-                </div>
-                <span className="bg-white rounded-full px-2 py-0.5 text-[10px] font-medium text-neutral-500 shrink-0 whitespace-nowrap">
-                  {brand.status === 'Active' ? `${brand.dosAndDonts.length}` : brand.status}
-                </span>
-              </button>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setBrandToDelete(brand);
+                  }}
+                  title={`Hapus brand ${brand.name}`}
+                  className="opacity-0 group-hover:opacity-100 w-7 h-7 rounded-full bg-black/[0.03] hover:bg-rose-50 flex items-center justify-center text-neutral-400 hover:text-rose-600 shrink-0 transition-all"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             );
           })}
 
@@ -1078,15 +1099,15 @@ export default function App() {
                   type="text"
                   value={activeBrand.name}
                   onChange={(e) => updateActiveBrand({ name: e.target.value })}
-                  className="text-3xl font-normal tracking-tight text-[#111111] bg-white rounded-2xl px-3 py-0.5 border border-black/10 focus:outline-none focus:border-neutral-400"
+                  className="text-4xl sm:text-5xl font-normal tracking-tight text-[#111111] bg-white rounded-2xl px-3 py-1 border border-black/10 focus:outline-none focus:border-neutral-400"
                 />
               ) : (
-                <h1 className="text-3xl font-normal tracking-tight text-[#111111]">
+                <h1 className="text-4xl sm:text-5xl font-normal tracking-tight text-[#111111]">
                   {activeBrand.name}
                 </h1>
               )
             ) : (
-              <h1 className="text-3xl font-normal tracking-tight text-neutral-400">
+              <h1 className="text-4xl sm:text-5xl font-normal tracking-tight text-neutral-400">
                 Pilih brand di sebelah kiri
               </h1>
             )}
@@ -1255,7 +1276,7 @@ export default function App() {
                   return (
                     <label
                       key={idx}
-                      className={`group relative aspect-square rounded-2xl overflow-hidden border flex items-center justify-center transition-all ${
+                      className={`group relative aspect-[4/5] rounded-2xl overflow-hidden border flex items-center justify-center transition-all ${
                         imgSrc
                           ? 'bg-white border-black/[0.06]'
                           : 'bg-white/70 border-dashed border-black/15 hover:border-black/30 hover:bg-white'
@@ -1347,19 +1368,47 @@ export default function App() {
                       <Compass className="w-4 h-4 text-white/80" />
                     </div>
                     <div className="mt-4 space-y-2">
-                      <p className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white drop-shadow-xs">
-                        {activeBrand.tagline}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {(activeBrand.moodTags || []).map((tag, i) => (
-                          <span
-                            key={i}
-                            className="px-2.5 py-0.5 rounded-full bg-white/25 backdrop-blur-sm text-[11px] font-medium text-white"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
+                      {isEditing ? (
+                        <>
+                          <input
+                            type="text"
+                            value={activeBrand.tagline || ''}
+                            onChange={(e) => updateActiveBrand({ tagline: e.target.value })}
+                            placeholder="Tagline karakter visual..."
+                            className="w-full px-3 py-2 rounded-2xl bg-white/25 backdrop-blur-sm border border-white/30 text-lg sm:text-xl font-semibold text-white placeholder-white/70 focus:outline-none focus:bg-white/35"
+                          />
+                          <input
+                            type="text"
+                            value={(activeBrand.moodTags || []).join(', ')}
+                            onChange={(e) =>
+                              updateActiveBrand({
+                                moodTags: e.target.value
+                                  .split(',')
+                                  .map((t) => t.trim())
+                                  .filter(Boolean)
+                              })
+                            }
+                            placeholder="Mood tags (pisahkan dengan koma, mis: Hangat, Editorial)"
+                            className="w-full px-3 py-1.5 rounded-xl bg-white/20 backdrop-blur-sm border border-white/25 text-xs text-white placeholder-white/70 focus:outline-none focus:bg-white/30"
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white drop-shadow-xs">
+                            {activeBrand.tagline}
+                          </p>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {(activeBrand.moodTags || []).map((tag, i) => (
+                              <span
+                                key={i}
+                                className="px-2.5 py-0.5 rounded-full bg-white/25 backdrop-blur-sm text-[11px] font-medium text-white"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -1383,9 +1432,37 @@ export default function App() {
                           key={idx}
                           className="text-xs leading-snug bg-white/20 backdrop-blur-sm rounded-2xl px-3.5 py-2 text-white"
                         >
-                          <span className="line-clamp-2">{rule}</span>
+                          {isEditing ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={rule}
+                                onChange={(e) => updateAntiAiRule(idx, e.target.value)}
+                                className="flex-1 bg-transparent border-b border-white/40 text-xs text-white placeholder-white/70 focus:outline-none focus:border-white py-0.5"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeAntiAiRule(idx)}
+                                className="p-0.5 text-white/70 hover:text-white"
+                                title="Hapus aturan"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="line-clamp-2">{rule}</span>
+                          )}
                         </div>
                       ))}
+                      {isEditing && (activeBrand.antiAiRules || []).length < 2 && (
+                        <button
+                          type="button"
+                          onClick={addAntiAiRule}
+                          className="w-full py-1.5 rounded-2xl border border-dashed border-white/50 text-white/90 hover:bg-white/15 text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                        >
+                          <Plus className="w-3 h-3" /> Tambah Highlight
+                        </button>
+                      )}
                     </div>
                   </div>
                 </section>
@@ -1918,32 +1995,72 @@ export default function App() {
                       setSqlCopied(true);
                       setTimeout(() => setSqlCopied(false), 2000);
                     }}
-                    className="px-3 py-1.5 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-[11px] font-semibold flex items-center gap-1.5"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#111111] text-white text-[11px] font-semibold hover:bg-neutral-800 transition-colors"
                   >
                     {sqlCopied ? (
-                      <Check className="w-3 h-3 text-[#E9FF45]" />
+                      <>
+                        <Check className="w-3 h-3 text-[#E9FF45]" />
+                        Disalin
+                      </>
                     ) : (
-                      <Copy className="w-3 h-3" />
+                      <>
+                        <Copy className="w-3 h-3" />
+                        Copy SQL
+                      </>
                     )}
-                    {sqlCopied ? 'Copied!' : 'Copy SQL'}
                   </button>
                 </div>
-                <pre className="p-4 rounded-2xl bg-neutral-950 text-neutral-200 text-[11px] font-mono overflow-x-auto leading-relaxed max-h-56">
+                <pre className="bg-[#111111] text-neutral-200 rounded-2xl p-4 text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed">
                   {SUPABASE_SQL_SCHEMA}
                 </pre>
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-neutral-100 bg-[#F5F5F3] flex justify-end">
+            <div className="px-6 py-4 border-t border-neutral-100 flex items-center justify-end gap-2 bg-neutral-50/50">
               <button
                 type="button"
                 onClick={() => {
                   setShowSupabaseModal(false);
-                  showToast('Konfigurasi Supabase disimpan lokal.');
+                  showToast('Pengaturan Supabase disimpan secara lokal.');
                 }}
-                className="px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs font-semibold"
+                className="px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs font-semibold transition-colors"
               >
-                Selesai
+                Simpan & Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: KONFIRMASI HAPUS BRAND */}
+      {brandToDelete && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-neutral-200 shadow-2xl max-w-sm w-full p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#111111]">Hapus Brand?</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Brand <span className="font-semibold text-neutral-800">{brandToDelete.name}</span> akan dihapus permanen.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setBrandToDelete(null)}
+                className="px-4 py-2 rounded-full bg-[#F5F5F3] hover:bg-neutral-200/70 text-neutral-700 text-xs font-semibold transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteBrand}
+                className="px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
+              >
+                Ya, Hapus
               </button>
             </div>
           </div>
