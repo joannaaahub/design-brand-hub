@@ -26,7 +26,8 @@ import {
   Layers,
   ShoppingBag,
   Building2,
-  Stethoscope
+  Stethoscope,
+  Users
 } from 'lucide-react';
 
 // Storage keys untuk persistensi otomatis di localStorage
@@ -34,60 +35,43 @@ const STORAGE_KEY_BRANDS = 'narrativ_superpower_brands_v4';
 const STORAGE_KEY_SUPABASE = 'narrativ_superpower_supabase_v4';
 const STORAGE_KEY_LOGO = 'narrativ_superpower_logo_v4';
 
-// SQL Schema siap pakai untuk dicopy ke Supabase SQL Editor
-const SUPABASE_SQL_SCHEMA = `-- 1. Tabel Brands
-CREATE TABLE public.brands (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  name TEXT NOT NULL,
-  category TEXT NOT NULL,
-  tagline TEXT,
-  status TEXT DEFAULT 'Active' CHECK (status IN ('Active', 'Draft', 'Review')),
-  archived BOOLEAN DEFAULT false,
-  lead_designer TEXT,
-  last_updated TEXT,
-  icon_name TEXT DEFAULT 'sparkles',
-  logo_text TEXT,
-  description TEXT,
-  mood_tags TEXT[] DEFAULT '{}',
-  direction_photography TEXT,
-  direction_lighting TEXT,
-  direction_composition TEXT,
-  anti_ai_rules TEXT[] DEFAULT '{}',
-  typography JSONB DEFAULT '[]'::jsonb,
-  created_at TIMESTAMPTZ DEFAULT now()
+// Helper aman untuk membaca Environment Variables tanpa import.meta (kompatibel ES2015 & Vercel)
+const getEnvVar = (key) => {
+  try {
+    if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
+      return window.__ENV__[key];
+    }
+    if (typeof process !== 'undefined' && process.env && process.env[key]) {
+      return process.env[key];
+    }
+  } catch {
+    // Abaikan jika environment tidak tersedia
+  }
+  return '';
+};
+
+const ENV_SUPABASE_URL = getEnvVar('VITE_SUPABASE_URL');
+const ENV_SUPABASE_ANON_KEY = getEnvVar('VITE_SUPABASE_ANON_KEY');
+
+// SQL Schema siap pakai untuk dicopy ke Supabase SQL Editor (Single-Table Cloud Sync)
+const SUPABASE_SQL_SCHEMA = `-- Jalankan SQL ini di Supabase SQL Editor untuk mengaktifkan Cloud Sync 100% Real-time
+CREATE TABLE IF NOT EXISTS public.brand_hub_state (
+  id TEXT PRIMARY KEY,
+  brands JSONB NOT NULL DEFAULT '[]'::jsonb,
+  custom_logo TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ DEFAULT now()
 );
 
--- 2. Tabel Visual Do's & Don'ts
-CREATE TABLE public.do_donts (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  brand_id UUID REFERENCES public.brands(id) ON DELETE CASCADE,
-  category TEXT NOT NULL,
-  title TEXT NOT NULL,
-  do_desc TEXT NOT NULL,
-  do_image_url TEXT,
-  dont_desc TEXT NOT NULL,
-  dont_image_url TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
-);
+-- Aktifkan RLS & izinkan baca/tulis publik untuk internal team hub
+ALTER TABLE public.brand_hub_state ENABLE ROW LEVEL SECURITY;
 
--- 3. Tabel Palet Warna Brand
-CREATE TABLE public.brand_colors (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  brand_id UUID REFERENCES public.brands(id) ON DELETE CASCADE,
-  role TEXT NOT NULL,
-  name TEXT NOT NULL,
-  hex TEXT NOT NULL
-);
+DROP POLICY IF EXISTS "Allow public read hub" ON public.brand_hub_state;
+DROP POLICY IF EXISTS "Allow public insert hub" ON public.brand_hub_state;
+DROP POLICY IF EXISTS "Allow public update hub" ON public.brand_hub_state;
 
--- Aktifkan Row Level Security (RLS)
-ALTER TABLE public.brands ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.do_donts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.brand_colors ENABLE ROW LEVEL SECURITY;
-
--- Policy baca publik (Designer View-Only)
-CREATE POLICY "Public read brands" ON public.brands FOR SELECT USING (true);
-CREATE POLICY "Public read do_donts" ON public.do_donts FOR SELECT USING (true);
-CREATE POLICY "Public read colors" ON public.brand_colors FOR SELECT USING (true);`;
+CREATE POLICY "Allow public read hub" ON public.brand_hub_state FOR SELECT USING (true);
+CREATE POLICY "Allow public insert hub" ON public.brand_hub_state FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public update hub" ON public.brand_hub_state FOR UPDATE USING (true);`;
 
 // 4 Sample Brand Realistis (Indonesian / Modern)
 const INITIAL_BRANDS = [
@@ -114,6 +98,12 @@ const INITIAL_BRANDS = [
       composition:
         'Rule of thirds dengan negative space lega untuk tipografi editorial. Hindari objek terlalu simetris di tengah.'
     },
+    targetAudience:
+      'Pekerja kreatif & penikmat kopi usia 23–38 tahun di area urban yang menghargai kualitas seduh manual, estetika ruang hangat, dan momen santai.',
+    clientDos: [
+      'Gunakan tone warna hangat (earthy/terracotta) dan pencahayaan golden hour alami.',
+      'Tampilkan proses manual brewing dan interaksi barista yang autentik.'
+    ],
     antiAiRules: [
       'DILARANG menggunakan uap kopi yang terlalu tebal, spiral sempurna, atau terlihat seperti efek CGI/AI.',
       'Hindari pencahayaan terlalu glossy/HDR pada permukaan meja kayu dan cangkir keramik.',
@@ -215,6 +205,12 @@ const INITIAL_BRANDS = [
       composition:
         'Grid 12-kolom dengan alignment ketat dan banyak ruang kosong agar metrik utama langsung terbaca.'
     },
+    targetAudience:
+      'Founder, VP Operations, dan manajer finance di perusahaan berkembang (B2B) usia 28–45 tahun yang mengutamakan efisiensi dan kejelasan data.',
+    clientDos: [
+      'Tampilkan UI dashboard yang bersih, rapi, dan menggunakan data bahasa Indonesia realistis.',
+      'Pertahankan white space yang lega dengan hierarki angka yang mudah dipindai.'
+    ],
     antiAiRules: [
       'DILARANG menggunakan ilustrasi "robot AI", "otak bercahaya", atau jaringan partikel neon biru/ungu klise.',
       'Jangan memasukkan teks pseudo/acak (gibberish) di dalam mockup dashboard UI.',
@@ -301,6 +297,12 @@ const INITIAL_BRANDS = [
       composition:
         'Simpel, lega, dan fokus pada 1-2 elemen utama per frame dengan ruang bernapas di sekitar kemasan.'
     },
+    targetAudience:
+      'Perempuan usia 20–35 tahun dengan kulit sensitif yang menyukai skincare minimalis, kandungan botani aman, dan visual yang jujur.',
+    clientDos: [
+      'Pertahankan tekstur kulit asli dan cahaya pagi yang lembut.',
+      'Tonjolkan estetika bersih dengan elemen botani sederhana.'
+    ],
     antiAiRules: [
       'DILARANG memuluskan tekstur kulit model hingga terlihat seperti plastik atau boneka lilin.',
       'Hindari cipratan air (water splash) yang terlalu dramatis dan terlihat seperti render 3D.',
@@ -387,6 +389,12 @@ const INITIAL_BRANDS = [
       composition:
         'Asimetris terukur dengan grid modular yang jelas, memadukan ruang kosong lega dan elemen aksen yang playful.'
     },
+    targetAudience:
+      'Brand lokal modern, startup kreatif, dan pelaku industri F&B/lifestyle yang mencari identitas visual segar dan berkarakter.',
+    clientDos: [
+      'Eksplorasi grid modular yang rapi dengan sentuhan aksen warna cerah yang terukur.',
+      'Gunakan referensi tekstur fisik seperti kertas cetak dan sketsa tangan asli.'
+    ],
     antiAiRules: [
       'DILARANG memakai tekstur kertas/kolase AI yang terlihat acak tanpa logika lipatan atau potongan nyata.',
       'Hindari karakter 3D clay/blob generik dengan warna pastel yang tidak memiliki konsep brand.',
@@ -537,17 +545,21 @@ function NarrativLogo({ customLogo, onUploadLogo }) {
 }
 
 export default function App() {
-  // State Brands tersimpan otomatis di localStorage
+  // State daftar brand (load dari localStorage atau data awal)
   const [brands, setBrands] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_BRANDS);
-      return saved ? JSON.parse(saved) : INITIAL_BRANDS;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
     } catch {
-      return INITIAL_BRANDS;
+      // Abaikan jika localStorage tidak tersedia
     }
+    return INITIAL_BRANDS;
   });
 
-  // State Custom Logo Narrativ
+  // State logo custom Narrativ
   const [customLogo, setCustomLogo] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEY_LOGO) || '';
@@ -556,15 +568,30 @@ export default function App() {
     }
   });
 
-  // State Supabase config
+  // State Supabase config (prioritas dari Environment Variables Vercel, lalu localStorage)
   const [supabaseConfig, setSupabaseConfig] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_SUPABASE);
-      return saved ? JSON.parse(saved) : { url: '', anonKey: '' };
+      const parsed = saved ? JSON.parse(saved) : { url: '', anonKey: '' };
+      return {
+        url: parsed.url || ENV_SUPABASE_URL,
+        anonKey: parsed.anonKey || ENV_SUPABASE_ANON_KEY
+      };
     } catch {
-      return { url: '', anonKey: '' };
+      return { url: ENV_SUPABASE_URL, anonKey: ENV_SUPABASE_ANON_KEY };
     }
   });
+
+  // Konfigurasi REST endpoint Supabase (tanpa perlu package @supabase/supabase-js)
+  const supabaseEndpoint = useMemo(() => {
+    const url = (supabaseConfig.url || ENV_SUPABASE_URL).trim().replace(/\/+$/, '');
+    const key = (supabaseConfig.anonKey || ENV_SUPABASE_ANON_KEY).trim();
+    if (!url || !key) return null;
+    return { url, key };
+  }, [supabaseConfig.url, supabaseConfig.anonKey]);
+
+  const [cloudStatus, setCloudStatus] = useState('local'); // 'local' | 'syncing' | 'synced' | 'error'
+  const isHydratedFromCloud = useRef(false);
 
   // Navigasi Sidebar: "Brands" vs "Archive"
   // State brand aktif & tab
@@ -639,8 +666,108 @@ export default function App() {
   }, [activeBrand, categoryFilter]);
 
   const isSupabaseConfigured = Boolean(
-    supabaseConfig.url.trim() && supabaseConfig.anonKey.trim()
+    (supabaseConfig.url || ENV_SUPABASE_URL).trim() &&
+      (supabaseConfig.anonKey || ENV_SUPABASE_ANON_KEY).trim()
   );
+
+  // 1. Muat data awal dari Supabase REST API saat aplikasi dibuka di browser/device mana pun
+  useEffect(() => {
+    if (!supabaseEndpoint) {
+      setCloudStatus('local');
+      return;
+    }
+
+    let cancelled = false;
+    const loadFromCloud = async () => {
+      setCloudStatus('syncing');
+      try {
+        const res = await fetch(
+          `${supabaseEndpoint.url}/rest/v1/brand_hub_state?id=eq.main&select=brands,custom_logo`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: supabaseEndpoint.key,
+              Authorization: `Bearer ${supabaseEndpoint.key}`,
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+
+        if (!res.ok) throw new Error('Failed to fetch from Supabase');
+        const rows = await res.json();
+        const data = Array.isArray(rows) ? rows[0] : null;
+
+        if (!cancelled) {
+          if (data && Array.isArray(data.brands) && data.brands.length > 0) {
+            setBrands(data.brands);
+            setActiveBrandId((prev) =>
+              data.brands.some((b) => b.id === prev) ? prev : data.brands[0].id
+            );
+            if (data.custom_logo) setCustomLogo(data.custom_logo);
+          } else {
+            // Jika tabel di Supabase masih kosong, unggah data awal
+            await fetch(`${supabaseEndpoint.url}/rest/v1/brand_hub_state`, {
+              method: 'POST',
+              headers: {
+                apikey: supabaseEndpoint.key,
+                Authorization: `Bearer ${supabaseEndpoint.key}`,
+                'Content-Type': 'application/json',
+                Prefer: 'resolution=merge-duplicates'
+              },
+              body: JSON.stringify({
+                id: 'main',
+                brands,
+                custom_logo: customLogo,
+                updated_at: new Date().toISOString()
+              })
+            });
+          }
+          isHydratedFromCloud.current = true;
+          setCloudStatus('synced');
+        }
+      } catch {
+        if (!cancelled) setCloudStatus('error');
+      }
+    };
+
+    loadFromCloud();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabaseEndpoint]);
+
+  // 2. Simpan otomatis setiap perubahan ke Supabase REST API (debounce 800ms)
+  useEffect(() => {
+    if (!supabaseEndpoint || !isHydratedFromCloud.current) return;
+
+    const timer = setTimeout(async () => {
+      setCloudStatus('syncing');
+      try {
+        const res = await fetch(`${supabaseEndpoint.url}/rest/v1/brand_hub_state`, {
+          method: 'POST',
+          headers: {
+            apikey: supabaseEndpoint.key,
+            Authorization: `Bearer ${supabaseEndpoint.key}`,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates'
+          },
+          body: JSON.stringify({
+            id: 'main',
+            brands,
+            custom_logo: customLogo,
+            updated_at: new Date().toISOString()
+          })
+        });
+        if (!res.ok) throw new Error('Failed to save to Supabase');
+        setCloudStatus('synced');
+      } catch {
+        setCloudStatus('error');
+      }
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [brands, customLogo, supabaseEndpoint]);
 
   // Helper update field brand aktif secara inline
   const updateActiveBrand = (patch) => {
@@ -678,7 +805,7 @@ export default function App() {
     setBrands((prev) =>
       prev.map((b) =>
         b.id === activeBrand.id
-          ? { ...b, antiAiRules: [...(b.antiAiRules || []), 'Tulis aturan anti-AI baru di sini...'] }
+          ? { ...b, antiAiRules: [...(b.antiAiRules || []), 'Tulis hal yang tidak disuka client...'] }
           : b
       )
     );
@@ -690,6 +817,40 @@ export default function App() {
       prev.map((b) => {
         if (b.id !== activeBrand.id) return b;
         return { ...b, antiAiRules: (b.antiAiRules || []).filter((_, i) => i !== idx) };
+      })
+    );
+  };
+
+  // Helper CRUD untuk Client Do's (Yang Disuka Client)
+  const updateClientDo = (idx, value) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        const next = [...(b.clientDos || [])];
+        next[idx] = value;
+        return { ...b, clientDos: next };
+      })
+    );
+  };
+
+  const addClientDo = () => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id
+          ? { ...b, clientDos: [...(b.clientDos || []), 'Tulis hal yang disuka client...'] }
+          : b
+      )
+    );
+  };
+
+  const removeClientDo = (idx) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        return { ...b, clientDos: (b.clientDos || []).filter((_, i) => i !== idx) };
       })
     );
   };
@@ -855,6 +1016,10 @@ export default function App() {
         lighting: 'Pencahayaan natural dan konsisten.',
         composition: 'Negative space lega untuk tipografi.'
       },
+      targetAudience: 'Tuliskan profil target audience utama brand ini (usia, minat, gaya hidup).',
+      clientDos: [
+        'Tulis gaya visual atau elemen yang disukai client.'
+      ],
       antiAiRules: [
         'Hindari pencahayaan neon oversaturated dan tekstur kulit terlalu plastik khas AI.'
       ],
@@ -1075,7 +1240,15 @@ export default function App() {
             </p>
             <div className="flex items-center justify-between mt-3">
               <span className="text-[10px] font-medium text-neutral-400">
-                {isSupabaseConfigured ? 'Keys saved' : 'Local mode'}
+                {cloudStatus === 'synced'
+                  ? '● Cloud Synced'
+                  : cloudStatus === 'syncing'
+                  ? '◌ Syncing...'
+                  : cloudStatus === 'error'
+                  ? '● Check SQL Setup'
+                  : isSupabaseConfigured
+                  ? 'Connecting...'
+                  : 'Local mode'}
               </span>
               <button
                 type="button"
@@ -1351,23 +1524,23 @@ export default function App() {
             {/* TAB 1: OVERVIEW & DIRECTION */}
             {activeTab === 'overview' && (
               <div className="space-y-5">
-                {/* Hero Gradient Cards Row */}
-                <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  {/* Card 1: Emerald-to-Amber Soft Gradient */}
+                {/* Baris 1: Visual Mood & Character + Target Audience (2 Kolom) */}
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+                  {/* Card 1: Visual Mood & Character — Soft Blue/Lavender/Indigo Gradient */}
                   <div
-                    className="lg:col-span-6 rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[190px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
+                    className="rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[200px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
                     style={{
                       background:
-                        'radial-gradient(circle at 20% 10%, #F8CF78 0%, #98D69B 52%, #2FA858 100%)'
+                        'radial-gradient(circle at 12% 15%, #E0E7FF 0%, #93C5FD 45%, #4F46E5 100%)'
                     }}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-white/90">
+                      <span className="text-base sm:text-lg font-semibold tracking-tight text-white/95">
                         Visual Mood & Character
                       </span>
-                      <Compass className="w-4 h-4 text-white/80" />
+                      <Compass className="w-5 h-5 text-white/85" />
                     </div>
-                    <div className="mt-4 space-y-2">
+                    <div className="mt-5 space-y-3">
                       {isEditing ? (
                         <>
                           <input
@@ -1375,7 +1548,7 @@ export default function App() {
                             value={activeBrand.tagline || ''}
                             onChange={(e) => updateActiveBrand({ tagline: e.target.value })}
                             placeholder="Tagline karakter visual..."
-                            className="w-full px-3 py-2 rounded-2xl bg-white/25 backdrop-blur-sm border border-white/30 text-lg sm:text-xl font-semibold text-white placeholder-white/70 focus:outline-none focus:bg-white/35"
+                            className="w-full px-3.5 py-2 rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 text-lg sm:text-xl font-semibold text-white placeholder-white/70 focus:outline-none focus:border-white"
                           />
                           <input
                             type="text"
@@ -1389,19 +1562,19 @@ export default function App() {
                               })
                             }
                             placeholder="Mood tags (pisahkan dengan koma, mis: Hangat, Editorial)"
-                            className="w-full px-3 py-1.5 rounded-xl bg-white/20 backdrop-blur-sm border border-white/25 text-xs text-white placeholder-white/70 focus:outline-none focus:bg-white/30"
+                            className="w-full px-3.5 py-1.5 rounded-xl bg-white/20 backdrop-blur-sm border border-white/30 text-xs text-white placeholder-white/70 focus:outline-none focus:border-white"
                           />
                         </>
                       ) : (
                         <>
-                          <p className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white drop-shadow-xs">
+                          <p className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white">
                             {activeBrand.tagline}
                           </p>
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {(activeBrand.moodTags || []).map((tag, i) => (
                               <span
                                 key={i}
-                                className="px-2.5 py-0.5 rounded-full bg-white/25 backdrop-blur-sm text-[11px] font-medium text-white"
+                                className="px-3 py-1 rounded-full bg-white/25 backdrop-blur-sm text-[11px] font-medium text-white"
                               >
                                 {tag}
                               </span>
@@ -1412,25 +1585,113 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Card 2: Peach-to-Orange Soft Gradient */}
+                  {/* Card 2: Target Audience — Frosted Glass Effect */}
+                  <div className="bg-white/60 backdrop-blur-xl rounded-[28px] p-6 border border-white/80 shadow-[0_8px_30px_rgba(0,0,0,0.04)] flex flex-col justify-between min-h-[200px]">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-base sm:text-lg font-bold tracking-tight text-[#111111]">
+                        Target Audience
+                      </span>
+                      <div className="w-9 h-9 rounded-full bg-white/70 border border-white/80 backdrop-blur-sm flex items-center justify-center text-[#111111] shadow-xs">
+                        <Users className="w-4 h-4" />
+                      </div>
+                    </div>
+                    {isEditing ? (
+                      <textarea
+                        rows={4}
+                        value={activeBrand.targetAudience || ''}
+                        onChange={(e) => updateActiveBrand({ targetAudience: e.target.value })}
+                        placeholder="Jelaskan profil target audience brand ini (usia, gaya hidup, minat, pain point)..."
+                        className="w-full p-3 rounded-2xl bg-white/70 border border-black/10 text-xs text-neutral-800 leading-relaxed focus:outline-none focus:bg-white resize-none"
+                      />
+                    ) : (
+                      <p className="text-sm leading-relaxed text-neutral-600">
+                        {activeBrand.targetAudience ||
+                          'Belum ada deskripsi Target Audience. Klik Edit Guideline untuk mengisi.'}
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* Baris 2: Client Do's & Client Don'ts Berdampingan (2 Kolom) */}
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+                  {/* Card 3: Client Do's — Original Soft Yellow to Fresh Green Gradient */}
                   <div
-                    className="lg:col-span-6 rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[190px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
+                    className="rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[180px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
                     style={{
                       background:
-                        'radial-gradient(circle at 15% 15%, #B8D4FE 0%, #F9B27A 48%, #F47A2A 100%)'
+                        'radial-gradient(circle at 12% 15%, #ECE68B 0%, #86D18F 45%, #2EB85C 100%)'
                     }}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-white/90">
-                        Anti-AI Slop Highlight
+                      <span className="text-base sm:text-lg font-semibold tracking-tight text-white/95">
+                        Client Do's
                       </span>
-                      <ShieldAlert className="w-4 h-4 text-white/80" />
+                      <CheckCircle2 className="w-5 h-5 text-white/85" />
                     </div>
-                    <div className="mt-3 space-y-2">
-                      {(activeBrand.antiAiRules || []).slice(0, 2).map((rule, idx) => (
+                    <div className="mt-4 space-y-2">
+                      {(activeBrand.clientDos || []).length === 0 && !isEditing && (
+                        <div className="text-xs bg-white/20 backdrop-blur-sm rounded-2xl px-4 py-2.5 text-white/90">
+                          Belum ada poin Client Do's. Klik Edit Guideline untuk menambahkan.
+                        </div>
+                      )}
+                      {(activeBrand.clientDos || []).map((item, idx) => (
                         <div
                           key={idx}
-                          className="text-xs leading-snug bg-white/20 backdrop-blur-sm rounded-2xl px-3.5 py-2 text-white"
+                          className="text-xs leading-snug bg-white/20 backdrop-blur-sm rounded-2xl px-4 py-2.5 text-white"
+                        >
+                          {isEditing ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={item}
+                                onChange={(e) => updateClientDo(idx, e.target.value)}
+                                className="flex-1 bg-transparent border-b border-white/40 text-xs text-white placeholder-white/70 focus:outline-none focus:border-white py-0.5"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeClientDo(idx)}
+                                className="p-0.5 text-white/75 hover:text-white"
+                                title="Hapus poin"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span>{item}</span>
+                          )}
+                        </div>
+                      ))}
+                      {isEditing && (
+                        <button
+                          type="button"
+                          onClick={addClientDo}
+                          className="w-full py-1.5 rounded-2xl border border-dashed border-white/50 text-white/95 hover:bg-white/15 text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                        >
+                          <Plus className="w-3 h-3" /> Tambah Client Do
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card 4: Client Don'ts — Original Lavender-Gray to Warm Orange Gradient */}
+                  <div
+                    className="rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[180px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 10% 20%, #C7CBD6 0%, #F4B08A 48%, #F97316 100%)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-base sm:text-lg font-semibold tracking-tight text-white/95">
+                        Client Don'ts
+                      </span>
+                      <ShieldAlert className="w-5 h-5 text-white/85" />
+                    </div>
+                    <div className="mt-4 space-y-2">
+                      {(activeBrand.antiAiRules || []).slice(0, 3).map((rule, idx) => (
+                        <div
+                          key={idx}
+                          className="text-xs leading-snug bg-white/20 backdrop-blur-sm rounded-2xl px-4 py-2.5 text-white"
                         >
                           {isEditing ? (
                             <div className="flex items-center gap-2">
@@ -1443,24 +1704,24 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => removeAntiAiRule(idx)}
-                                className="p-0.5 text-white/70 hover:text-white"
+                                className="p-0.5 text-white/75 hover:text-white"
                                 title="Hapus aturan"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           ) : (
-                            <span className="line-clamp-2">{rule}</span>
+                            <span>{rule}</span>
                           )}
                         </div>
                       ))}
-                      {isEditing && (activeBrand.antiAiRules || []).length < 2 && (
+                      {isEditing && (
                         <button
                           type="button"
                           onClick={addAntiAiRule}
-                          className="w-full py-1.5 rounded-2xl border border-dashed border-white/50 text-white/90 hover:bg-white/15 text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                          className="w-full py-1.5 rounded-2xl border border-dashed border-white/50 text-white/95 hover:bg-white/15 text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
                         >
-                          <Plus className="w-3 h-3" /> Tambah Highlight
+                          <Plus className="w-3 h-3" /> Tambah Client Don't
                         </button>
                       )}
                     </div>
@@ -1480,7 +1741,7 @@ export default function App() {
                       <div className="w-9 h-9 rounded-full bg-[#F5F5F3] flex items-center justify-center mb-4 text-[#111111]">
                         <Icon className="w-4 h-4" />
                       </div>
-                      <h4 className="text-sm font-semibold text-[#111111] mb-2">{title}</h4>
+                      <h4 className="text-base font-bold text-[#111111] mb-2">{title}</h4>
                       {isEditing ? (
                         <textarea
                           rows={4}
@@ -1495,56 +1756,6 @@ export default function App() {
                       )}
                     </div>
                   ))}
-                </div>
-
-                {/* Full Anti-AI Slop Rules Card */}
-                <div className="bg-white rounded-[24px] p-6 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2.5">
-                      <ShieldAlert className="w-4 h-4 text-rose-500" />
-                      <h3 className="text-sm font-semibold text-[#111111]">
-                        Semua Aturan Anti-AI Slop
-                      </h3>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    {(activeBrand.antiAiRules || []).map((rule, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-start gap-2.5 bg-[#F5F5F3]/70 rounded-2xl p-3.5 text-xs text-neutral-700"
-                      >
-                        <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                        {isEditing ? (
-                          <div className="flex-1 flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={rule}
-                              onChange={(e) => updateAntiAiRule(idx, e.target.value)}
-                              className="flex-1 bg-white rounded-lg px-2.5 py-1 text-xs focus:outline-none border border-black/10"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => removeAntiAiRule(idx)}
-                              className="p-1 text-neutral-400 hover:text-rose-600"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="leading-relaxed">{rule}</span>
-                        )}
-                      </div>
-                    ))}
-                    {isEditing && (
-                      <button
-                        type="button"
-                        onClick={addAntiAiRule}
-                        className="w-full py-2.5 rounded-full border border-dashed border-black/15 text-neutral-500 hover:bg-[#F5F5F3] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Add Anti-AI rule
-                      </button>
-                    )}
-                  </div>
                 </div>
               </div>
             )}
@@ -1939,16 +2150,22 @@ export default function App() {
                   <Server className="w-4 h-4 text-neutral-500" />
                   <div>
                     <div className="text-xs font-bold text-[#111111]">
-                      Status: Demo / Local State
+                      Status:{' '}
+                      {cloudStatus === 'synced'
+                        ? 'Terhubung ke Supabase Cloud (Real-time Sync)'
+                        : cloudStatus === 'syncing'
+                        ? 'Sedang menyinkronkan ke cloud...'
+                        : cloudStatus === 'error'
+                        ? 'Tabel belum dibuat / perlu menjalankan SQL'
+                        : 'Demo / Local State'}
                     </div>
                     <p className="text-[11px] text-neutral-500">
-                      Semua edit inline & logo custom tersimpan otomatis di{' '}
-                      <code className="font-mono">localStorage</code>.
+                      Setiap perubahan otomatis disimpan ke database Supabase agar muncul di semua browser & device tim.
                     </p>
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#E9FF45] text-[#111111]">
-                  {isSupabaseConfigured ? 'Keys Saved' : 'Local Mode'}
+                  {cloudStatus === 'synced' ? 'Synced' : isSupabaseConfigured ? 'Configured' : 'Local Mode'}
                 </span>
               </div>
 
