@@ -27,12 +27,14 @@ import {
   ShoppingBag,
   Building2,
   Stethoscope,
-  Users
+  Users,
+  Lock
 } from 'lucide-react';
 
 const STORAGE_KEY_BRANDS = 'narrativ_brand_hub_brands_v1';
 const STORAGE_KEY_LOGO = 'narrativ_brand_hub_logo_v1';
 const STORAGE_KEY_SUPABASE = 'narrativ_brand_hub_supabase_v1';
+const STORAGE_KEY_AUTH = 'narrativ_brand_hub_auth_v1';
 
 // Helper aman untuk membaca Environment Variables (Vite/Vercel + Preview fallback)
 const getEnvVar = (key) => {
@@ -44,6 +46,10 @@ const getEnvVar = (key) => {
     if (key === 'VITE_SUPABASE_ANON_KEY') {
       const viteKey = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY;
       if (viteKey) return viteKey;
+    }
+    if (key === 'VITE_TEAM_PASSCODE') {
+      const vitePass = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_TEAM_PASSCODE;
+      if (vitePass) return vitePass;
     }
     if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
       return window.__ENV__[key];
@@ -59,6 +65,8 @@ const getEnvVar = (key) => {
 
 const ENV_SUPABASE_URL = getEnvVar('VITE_SUPABASE_URL');
 const ENV_SUPABASE_ANON_KEY = getEnvVar('VITE_SUPABASE_ANON_KEY');
+// Passcode default tim internal (bisa diubah kapan saja lewat Vercel Env Variable: VITE_TEAM_PASSCODE)
+const TEAM_PASSCODE = (getEnvVar('VITE_TEAM_PASSCODE') || 'narrativ2026').trim();
 
 // SQL Schema siap pakai untuk dicopy ke Supabase SQL Editor (Single-Table Cloud Sync)
 const SUPABASE_SQL_SCHEMA = `-- Jalankan SQL ini di Supabase SQL Editor untuk mengaktifkan Cloud Sync 100% Real-time
@@ -552,6 +560,33 @@ function NarrativLogo({ customLogo, onUploadLogo }) {
 }
 
 export default function App() {
+  // State autentikasi passcode internal tim
+  const [isUnlocked, setIsUnlocked] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_AUTH) === TEAM_PASSCODE;
+    } catch {
+      return false;
+    }
+  });
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeError, setPasscodeError] = useState('');
+
+  const handleUnlock = (e) => {
+    e.preventDefault();
+    if (passcodeInput.trim() === TEAM_PASSCODE) {
+      try {
+        localStorage.setItem(STORAGE_KEY_AUTH, TEAM_PASSCODE);
+      } catch {
+        // Abaikan jika localStorage tidak tersedia
+      }
+      setIsUnlocked(true);
+      setPasscodeError('');
+      setPasscodeInput('');
+    } else {
+      setPasscodeError('Passcode salah. Silakan coba lagi.');
+    }
+  };
+
   // State daftar brand (load dari localStorage atau data awal)
   const [brands, setBrands] = useState(() => {
     try {
@@ -1150,6 +1185,57 @@ export default function App() {
     });
     copyToClipboard(md, `Brief "${activeBrand.name}" disalin (Markdown)!`);
   };
+
+  // Tampilkan layar kunci passcode jika belum diverifikasi
+  if (!isUnlocked) {
+    return (
+      <div
+        className="min-h-screen bg-[#F5F5F3] text-[#111111] flex items-center justify-center p-4"
+        style={{ fontFamily: "'DM Sans', sans-serif" }}
+      >
+        <div className="w-full max-w-sm bg-white rounded-[32px] p-8 border border-black/[0.06] shadow-[0_12px_40px_rgba(0,0,0,0.06)] space-y-6">
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-[#E9FF45] text-[#111111] flex items-center justify-center mb-1">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="text-xl font-bold tracking-tight text-[#111111]">
+              Narrativ Internal Hub
+            </h1>
+            <p className="text-xs text-neutral-500 leading-relaxed">
+              Masukkan passcode tim internal untuk mengakses Brand Visual Guideline.
+            </p>
+          </div>
+
+          <form onSubmit={handleUnlock} className="space-y-3">
+            <div>
+              <input
+                type="password"
+                autoFocus
+                value={passcodeInput}
+                onChange={(e) => {
+                  setPasscodeInput(e.target.value);
+                  if (passcodeError) setPasscodeError('');
+                }}
+                placeholder="Masukkan passcode..."
+                className="w-full px-4 py-3 rounded-2xl bg-[#F5F5F3] border border-black/10 text-sm text-center font-medium tracking-widest focus:outline-none focus:bg-white focus:border-neutral-400 transition-all"
+              />
+              {passcodeError && (
+                <p className="text-[11px] font-medium text-rose-600 text-center mt-2">
+                  {passcodeError}
+                </p>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs font-semibold shadow-sm transition-all"
+            >
+              Masuk ke Brand Hub
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
