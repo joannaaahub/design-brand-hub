@@ -589,15 +589,17 @@ export default function App() {
     }
   });
 
-  // Konfigurasi REST endpoint Supabase (tanpa perlu package @supabase/supabase-js)
+  // Konfigurasi REST endpoint Supabase (auto-bersihkan /rest/v1 jika ikut ter-paste)
   const supabaseEndpoint = useMemo(() => {
-    const url = (supabaseConfig.url || ENV_SUPABASE_URL).trim().replace(/\/+$/, '');
+    const rawUrl = (supabaseConfig.url || ENV_SUPABASE_URL).trim();
+    const url = rawUrl.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
     const key = (supabaseConfig.anonKey || ENV_SUPABASE_ANON_KEY).trim();
     if (!url || !key) return null;
     return { url, key };
   }, [supabaseConfig.url, supabaseConfig.anonKey]);
 
   const [cloudStatus, setCloudStatus] = useState('local'); // 'local' | 'syncing' | 'synced' | 'error'
+  const [cloudErrorMsg, setCloudErrorMsg] = useState('');
   const isHydratedFromCloud = useRef(false);
 
   // Navigasi Sidebar: "Brands" vs "Archive"
@@ -689,18 +691,19 @@ export default function App() {
       setCloudStatus('syncing');
       try {
         const res = await fetch(
-          `${supabaseEndpoint.url}/rest/v1/brand_hub_state?id=eq.main&select=brands,custom_logo`,
+          `${supabaseEndpoint.url}/rest/v1/brand_hub_state?id=eq.main&select=*`,
           {
             method: 'GET',
             headers: {
               apikey: supabaseEndpoint.key,
-              Authorization: `Bearer ${supabaseEndpoint.key}`,
-              'Content-Type': 'application/json'
+              Authorization: `Bearer ${supabaseEndpoint.key}`
             }
           }
         );
-
-        if (!res.ok) throw new Error('Failed to fetch from Supabase');
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status} ${errText}`);
+        }
         const rows = await res.json();
         const data = Array.isArray(rows) ? rows[0] : null;
 
@@ -713,7 +716,7 @@ export default function App() {
             if (data.custom_logo) setCustomLogo(data.custom_logo);
           } else {
             // Jika tabel di Supabase masih kosong, unggah data awal
-            await fetch(`${supabaseEndpoint.url}/rest/v1/brand_hub_state`, {
+            const postRes = await fetch(`${supabaseEndpoint.url}/rest/v1/brand_hub_state`, {
               method: 'POST',
               headers: {
                 apikey: supabaseEndpoint.key,
@@ -728,12 +731,20 @@ export default function App() {
                 updated_at: new Date().toISOString()
               })
             });
+            if (!postRes.ok) {
+              const errText = await postRes.text().catch(() => '');
+              throw new Error(`HTTP ${postRes.status} ${errText}`);
+            }
           }
           isHydratedFromCloud.current = true;
+          setCloudErrorMsg('');
           setCloudStatus('synced');
         }
-      } catch {
-        if (!cancelled) setCloudStatus('error');
+      } catch (err) {
+        if (!cancelled) {
+          setCloudErrorMsg(err?.message || 'Gagal terhubung ke Supabase');
+          setCloudStatus('error');
+        }
       }
     };
 
@@ -776,12 +787,42 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [brands, customLogo, supabaseEndpoint]);
 
-  // Helper update field brand aktif secara inline
-  const updateActiveBrand = (patch) => {
-    if (!activeBrand) return;
-    setBrands((prev) =>
-      prev.map((b) => (b.id === activeBrand.id ? { ...b, ...patch } : b))
-    );
+  // Helper manual: Paksa kirim semua data lokal saat ini ke Supabase Cloud
+  const forcePushToCloud = async () => {
+    if (!supabaseEndpoint) {
+      showToast('URL & Key Supabase belum terisi!');
+      return;
+    }
+    setCloudStatus('syncing');
+    try {
+      const res = await fetch(`${supabaseEndpoint.url}/rest/v1/brand_hub_state`, {
+        method: 'POST',
+        headers: {
+          apikey: supabaseEndpoint.key,
+          Authorization: `Bearer ${supabaseEndpoint.key}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify({
+          id: 'main',
+          brands,
+          custom_logo: customLogo,
+          updated_at: new Date().toISOString()
+        })
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`HTTP ${res.status} ${errText}`);
+      }
+      isHydratedFromCloud.current = true;
+      setCloudErrorMsg('');
+      setCloudStatus('synced');
+      showToast('Semua data berhasil dikirim ke Cloud! Silakan refresh browser lain.');
+    } catch (err) {
+      setCloudErrorMsg(err?.message || 'Gagal mengirim ke Cloud');
+      setCloudStatus('error');
+      showToast('Gagal kirim ke Cloud — cek pesan error di modal Setup.');
+    }
   };
 
   const updateVisualDirection = (field, value) => {
@@ -2169,6 +2210,11 @@ export default function App() {
                     <p className="text-[11px] text-neutral-500">
                       Setiap perubahan otomatis disimpan ke database Supabase agar muncul di semua browser & device tim.
                     </p>
+                    {cloudErrorMsg && (
+                      <p className="text-[10px] font-mono text-rose-600 mt-1 break-all">
+                        Detail error: {cloudErrorMsg}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#E9FF45] text-[#111111]">
@@ -2233,14 +2279,14 @@ export default function App() {
                       </>
                     )}
                   </button>
-                </div>
-                <pre className="bg-[#111111] text-neutral-200 rounded-2xl p-4 text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed">
-                  {SUPABASE_SQL_SCHEMA}
-                </pre>
-              </div>
-            </div>
-
-            <div className="px-6 py-4 border-t border-neutral-100 flex items-center justify-end gap-2 bg-neutral-50/50">
+            <div className="px-6 py-4 border-t border-neutral-100 flex items-center justify-between gap-2 bg-neutral-50/50">
+              <button
+                type="button"
+                onClick={forcePushToCloud}
+                className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+              >
+                Push Data ke Cloud
+              </button>
               <button
                 type="button"
                 onClick={() => {
