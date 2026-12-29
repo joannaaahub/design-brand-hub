@@ -1,0 +1,1962 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Plus,
+  Copy,
+  Check,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  Palette,
+  Type,
+  Compass,
+  ShieldAlert,
+  Camera,
+  Sun,
+  Layout,
+  X,
+  FileText,
+  Trash2,
+  Edit3,
+  Database,
+  Upload,
+  Server,
+  Image as ImageIcon,
+  Coffee,
+  Cpu,
+  Layers,
+  ShoppingBag,
+  Building2,
+  Stethoscope
+} from 'lucide-react';
+
+// Storage keys untuk persistensi otomatis di localStorage
+const STORAGE_KEY_BRANDS = 'narrativ_superpower_brands_v4';
+const STORAGE_KEY_SUPABASE = 'narrativ_superpower_supabase_v4';
+const STORAGE_KEY_LOGO = 'narrativ_superpower_logo_v4';
+
+// SQL Schema siap pakai untuk dicopy ke Supabase SQL Editor
+const SUPABASE_SQL_SCHEMA = `-- 1. Tabel Brands
+CREATE TABLE public.brands (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  tagline TEXT,
+  status TEXT DEFAULT 'Active' CHECK (status IN ('Active', 'Draft', 'Review')),
+  archived BOOLEAN DEFAULT false,
+  lead_designer TEXT,
+  last_updated TEXT,
+  icon_name TEXT DEFAULT 'sparkles',
+  logo_text TEXT,
+  description TEXT,
+  mood_tags TEXT[] DEFAULT '{}',
+  direction_photography TEXT,
+  direction_lighting TEXT,
+  direction_composition TEXT,
+  anti_ai_rules TEXT[] DEFAULT '{}',
+  typography JSONB DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- 2. Tabel Visual Do's & Don'ts
+CREATE TABLE public.do_donts (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  brand_id UUID REFERENCES public.brands(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  do_desc TEXT NOT NULL,
+  do_image_url TEXT,
+  dont_desc TEXT NOT NULL,
+  dont_image_url TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- 3. Tabel Palet Warna Brand
+CREATE TABLE public.brand_colors (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  brand_id UUID REFERENCES public.brands(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  name TEXT NOT NULL,
+  hex TEXT NOT NULL
+);
+
+-- Aktifkan Row Level Security (RLS)
+ALTER TABLE public.brands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.do_donts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.brand_colors ENABLE ROW LEVEL SECURITY;
+
+-- Policy baca publik (Designer View-Only)
+CREATE POLICY "Public read brands" ON public.brands FOR SELECT USING (true);
+CREATE POLICY "Public read do_donts" ON public.do_donts FOR SELECT USING (true);
+CREATE POLICY "Public read colors" ON public.brand_colors FOR SELECT USING (true);`;
+
+// 4 Sample Brand Realistis (Indonesian / Modern)
+const INITIAL_BRANDS = [
+  {
+    id: 'kopi-senja',
+    name: 'Kopi Senja',
+    category: 'Warm F&B',
+    tagline: 'Hangat, Editorial & Autentik',
+    status: 'Active',
+    archived: false,
+    leadDesigner: 'Raka Pratama',
+    lastUpdated: '29 Des 2026',
+    iconName: 'coffee',
+    logoText: 'KS',
+    galleryImages: ['', '', '', ''],
+    description:
+      'Karakter visual yang merayakan proses seduh manual, tekstur alami kayu dan keramik, serta suasana sore hari yang intim dan tidak terburu-buru.',
+    moodTags: ['Hangat', 'Editorial', 'Earthy', 'Analog Film'],
+    visualDirection: {
+      photography:
+        'Gaya candid & documentary. Fokus pada tekstur biji sangrai, tangan barista asli, dan interaksi pelanggan yang natural.',
+      lighting:
+        'Natural golden hour & side-lighting hangat. Bayangan lembut dipertahankan untuk kedalaman suasana sore yang nyata.',
+      composition:
+        'Rule of thirds dengan negative space lega untuk tipografi editorial. Hindari objek terlalu simetris di tengah.'
+    },
+    antiAiRules: [
+      'DILARANG menggunakan uap kopi yang terlalu tebal, spiral sempurna, atau terlihat seperti efek CGI/AI.',
+      'Hindari pencahayaan terlalu glossy/HDR pada permukaan meja kayu dan cangkir keramik.',
+      'Jangan menampilkan tangan barista tanpa tekstur kulit asli atau proporsi jari yang kaku.'
+    ],
+    colors: [
+      { role: 'Primary', name: 'Espresso Roast', hex: '#3B2314' },
+      { role: 'Secondary', name: 'Terracotta Clay', hex: '#B45B3E' },
+      { role: 'Accent', name: 'Warm Cream', hex: '#F3E9DC' },
+      { role: 'Neutral', name: 'Charcoal Paper', hex: '#262320' }
+    ],
+    typography: [
+      {
+        level: 'Primary Heading',
+        font: 'Playfair Display / Serif',
+        size: '36px — 48px',
+        usage: 'Judul campaign, header menu utama, dan quote editorial.',
+        sample: 'Diseduh Pelan, Dinikmati Dalam.',
+        className: 'font-serif text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900'
+      },
+      {
+        level: 'Body Font',
+        font: 'Inter / Sans-Serif',
+        size: '14px — 16px',
+        usage: 'Deskripsi produk, caption media sosial, dan informasi outlet.',
+        sample:
+          'Setiap cangkir disangrai dalam batch kecil untuk menjaga karakter rasa alami tanpa tambahan perisa buatan.',
+        className: 'font-sans text-sm leading-relaxed text-neutral-600'
+      }
+    ],
+    dosAndDonts: [
+      {
+        id: 'ks-1',
+        category: 'Photography',
+        title: 'Pencahayaan & Tekstur Uap Kopi',
+        doDesc:
+          'Gunakan cahaya jendela alami dengan sedikit grain tipis seperti kamera analog 35mm dan uap tipis realistis.',
+        doImageUrl: '',
+        doVisualLabel: 'Warm Window Light + Grain',
+        doVisualClass: 'bg-gradient-to-br from-amber-100 via-orange-50 to-stone-200 text-amber-900',
+        dontDesc:
+          'Hindari kontras HDR berlebihan dengan uap kopi berbentuk spiral sempurna yang terlihat sintetis khas AI.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Over-processed AI Glow',
+        dontVisualClass: 'bg-gradient-to-br from-orange-500 via-amber-400 to-cyan-700 text-white'
+      },
+      {
+        id: 'ks-2',
+        category: 'Typography',
+        title: 'Pairing Serif & Sans-Serif',
+        doDesc:
+          'Judul besar memakai Serif editorial yang hangat, dipadukan dengan body text Sans-serif yang bersih.',
+        doImageUrl: '',
+        doVisualLabel: 'Aa Bb Cc — Editorial Serif',
+        doVisualClass: 'bg-stone-100 text-stone-800 font-serif border border-stone-200',
+        dontDesc:
+          'Jangan menggunakan font script/kaligrafi rumit atau menambahkan efek bevel & drop shadow berat.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Warped 3D / Heavy Shadow',
+        dontVisualClass: 'bg-neutral-900 text-amber-300 font-bold tracking-widest'
+      },
+      {
+        id: 'ks-3',
+        category: 'Color',
+        title: 'Palet Earthy vs Aksen Neon',
+        doDesc:
+          'Pertahankan dominasi krem, cokelat tua, dan terracotta dengan saturasi rendah hingga sedang.',
+        doImageUrl: '',
+        doVisualLabel: '#F3E9DC · #B45B3E · #3B2314',
+        doVisualClass: 'bg-[#F3E9DC] text-[#3B2314] border border-amber-200',
+        dontDesc:
+          'Hindari latar hitam pekat (#000000) yang dipadukan dengan aksen neon tajam.',
+        dontImageUrl: '',
+        dontVisualLabel: '#000000 · #FF5500 · #00FFFF',
+        dontVisualClass: 'bg-black text-cyan-400 border border-cyan-500/40'
+      }
+    ]
+  },
+  {
+    id: 'nusatech',
+    name: 'NusaTech',
+    category: 'Modern SaaS',
+    tagline: 'Modern, Presisi & Minimalis',
+    status: 'Active',
+    archived: false,
+    leadDesigner: 'Dina Larasati',
+    lastUpdated: '27 Des 2026',
+    iconName: 'cpu',
+    logoText: 'NT',
+    galleryImages: ['', '', '', ''],
+    description:
+      'Visual teknologi B2B yang tenang, terpercaya, dan fokus pada kejelasan data. Mengutamakan grid presisi, white space luas, dan UI mockup autentik.',
+    moodTags: ['Minimalis', 'Presisi', 'Clean UI', 'Trustworthy'],
+    visualDirection: {
+      photography:
+        'Utamakan screenshot UI produk asli atau ilustrasi vektor sederhana. Foto tim harus natural di lingkungan kerja nyata.',
+      lighting:
+        'Cahaya studio merata (diffused), bersih, dan netral. Tanpa lens flare atau rim light biru/ungu dramatis.',
+      composition:
+        'Grid 12-kolom dengan alignment ketat dan banyak ruang kosong agar metrik utama langsung terbaca.'
+    },
+    antiAiRules: [
+      'DILARANG menggunakan ilustrasi "robot AI", "otak bercahaya", atau jaringan partikel neon biru/ungu klise.',
+      'Jangan memasukkan teks pseudo/acak (gibberish) di dalam mockup dashboard UI.',
+      'Hindari foto orang kantor tersenyum kaku sambil menunjuk layar hologram kosong.'
+    ],
+    colors: [
+      { role: 'Primary', name: 'Indigo Core', hex: '#4F46E5' },
+      { role: 'Secondary', name: 'Slate Navy', hex: '#0F172A' },
+      { role: 'Accent', name: 'Signal Teal', hex: '#0D9488' },
+      { role: 'Neutral', name: 'Canvas Mist', hex: '#F8FAFC' }
+    ],
+    typography: [
+      {
+        level: 'Primary Heading',
+        font: 'Plus Jakarta Sans / Inter',
+        size: '32px — 44px',
+        usage: 'Hero section landing page, judul fitur utama, dan slide pitch deck.',
+        sample: 'Automasi Operasional Tanpa Rumit.',
+        className: 'font-sans text-2xl sm:text-3xl font-extrabold tracking-tight text-neutral-900'
+      },
+      {
+        level: 'Body Font',
+        font: 'Inter / Sans-Serif',
+        size: '14px — 15px',
+        usage: 'Teks UI dashboard, dokumentasi produk, dan body copy pemasaran.',
+        sample:
+          'Pantau arus kas, kelola persetujuan vendor, dan buat laporan bulanan otomatis dengan keamanan enterprise.',
+        className: 'font-sans text-sm leading-relaxed text-neutral-600'
+      }
+    ],
+    dosAndDonts: [
+      {
+        id: 'nt-1',
+        category: 'Layout',
+        title: 'Struktur Kartu & Kontras',
+        doDesc:
+          'Gunakan kartu putih rounded-3xl dengan border halus dan padding konsisten agar informasi mudah dipindai.',
+        doImageUrl: '',
+        doVisualLabel: 'Clean Card + Soft Shadow',
+        doVisualClass: 'bg-white text-neutral-800 border border-neutral-200 shadow-xs',
+        dontDesc:
+          'Hindari menumpuk kartu glassmorphism tebal dengan bayangan neon warna-warni di atas latar gelap.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Heavy Blur + Neon Glow',
+        dontVisualClass: 'bg-gradient-to-br from-indigo-900 via-purple-900 to-fuchsia-900 text-fuchsia-200'
+      },
+      {
+        id: 'nt-2',
+        category: 'Photography',
+        title: 'Visual Produk vs Metafora Sci-Fi',
+        doDesc:
+          'Tampilkan komponen UI asli dengan angka, label, dan nama pengguna Indonesia yang realistis.',
+        doImageUrl: '',
+        doVisualLabel: 'Rp 128.450.000 — Lunas',
+        doVisualClass: 'bg-emerald-50 text-emerald-900 border border-emerald-200 font-mono',
+        dontDesc:
+          'Jangan gunakan gambar hologram tangan menyentuh cloud atau ilustrasi otak cyber AI generik.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Generic Sci-Fi Hologram',
+        dontVisualClass: 'bg-neutral-950 text-cyan-400 border border-cyan-500/50'
+      }
+    ]
+  },
+  {
+    id: 'lumea-skin',
+    name: 'Lumea Skin',
+    category: 'Minimalist Beauty',
+    tagline: 'Clean, Natural & Dewy',
+    status: 'Draft',
+    archived: false,
+    leadDesigner: 'Nadia Kusuma',
+    lastUpdated: '24 Des 2026',
+    iconName: 'sparkles',
+    logoText: 'LS',
+    galleryImages: ['', '', '', ''],
+    description:
+      'Estetika skincare botani yang jujur, bersih, dan menenangkan. Merayakan tekstur kulit asli dengan palet sage, putih tulang, dan cahaya pagi hari.',
+    moodTags: ['Clean', 'Botanical', 'Soft', 'Honest Skin'],
+    visualDirection: {
+      photography:
+        'Close-up tekstur krim/serum yang nyata, botol kaca matte, dan potret kulit asli (pori-pori tetap terlihat alami).',
+      lighting:
+        'Cahaya pagi terang dan lembut (high-key natural lighting) dengan bayangan dedaunan tipis.',
+      composition:
+        'Simpel, lega, dan fokus pada 1-2 elemen utama per frame dengan ruang bernapas di sekitar kemasan.'
+    },
+    antiAiRules: [
+      'DILARANG memuluskan tekstur kulit model hingga terlihat seperti plastik atau boneka lilin.',
+      'Hindari cipratan air (water splash) yang terlalu dramatis dan terlihat seperti render 3D.',
+      'Pastikan tulisan pada label botol produk tajam, terbaca jelas, dan bebas typo.'
+    ],
+    colors: [
+      { role: 'Primary', name: 'Sage Botanical', hex: '#4A6B5D' },
+      { role: 'Secondary', name: 'Oat Milk', hex: '#F4F1EA' },
+      { role: 'Accent', name: 'Soft Blush', hex: '#E6CEC5' },
+      { role: 'Neutral', name: 'Warm Stone', hex: '#4A4743' }
+    ],
+    typography: [
+      {
+        level: 'Primary Heading',
+        font: 'Plus Jakarta Sans / Light Sans',
+        size: '34px — 44px',
+        usage: 'Headline kemasan, visual kampanye launch, dan judul blog skincare.',
+        sample: 'Kulit Sehat, Tanpa Berlebihan.',
+        className: 'font-sans text-2xl sm:text-3xl font-medium tracking-tight text-neutral-800'
+      },
+      {
+        level: 'Body Font',
+        font: 'Inter / Sans-Serif',
+        size: '14px',
+        usage: 'Penjelasan kandungan aktif, cara pakai, dan teks informasi kemasan.',
+        sample:
+          'Formula ringan yang mudah menyerap, aman untuk kulit sensitif, dan teruji secara dermatologis.',
+        className: 'font-sans text-sm leading-relaxed text-neutral-600'
+      }
+    ],
+    dosAndDonts: [
+      {
+        id: 'ls-1',
+        category: 'Photography',
+        title: 'Tekstur Kulit Asli vs Filter Plastik',
+        doDesc:
+          'Tampilkan warna dan tekstur kulit asli dengan pencahayaan daylight lembut agar produk terasa jujur.',
+        doImageUrl: '',
+        doVisualLabel: 'Soft Daylight & Real Texture',
+        doVisualClass: 'bg-stone-100 text-stone-700 border border-stone-200',
+        dontDesc:
+          'Hindari filter smoothing/airbrush ekstrem yang menghilangkan karakter alami wajah.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Plastic AI Beauty Filter',
+        dontVisualClass: 'bg-pink-200 text-pink-800 border border-pink-300'
+      },
+      {
+        id: 'ls-2',
+        category: 'Layout',
+        title: 'Kejelasan Area Logo & Kemasan',
+        doDesc:
+          'Berikan ruang kosong (clear space) yang cukup di sekeliling wordmark agar tetap terbaca elegan.',
+        doImageUrl: '',
+        doVisualLabel: 'LUMEA — Clean Wordmark',
+        doVisualClass: 'bg-[#F4F1EA] text-[#4A6B5D] tracking-[0.25em] font-medium border border-emerald-200',
+        dontDesc:
+          'Jangan menumpuk logo langsung di atas tekstur air atau daun yang kontrasnya rendah.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Low Contrast Overlay',
+        dontVisualClass: 'bg-gradient-to-tr from-emerald-300 via-teal-200 to-lime-200 text-white/70'
+      }
+    ]
+  },
+  {
+    id: 'sora-studio',
+    name: 'Sora Studio',
+    category: 'Creative Agency',
+    tagline: 'Playful, Crisp & Human-Crafted',
+    status: 'Review',
+    archived: false,
+    leadDesigner: 'Bima Wijaya',
+    lastUpdated: '20 Des 2026',
+    iconName: 'layers',
+    logoText: 'SS',
+    galleryImages: ['', '', '', ''],
+    description:
+      'Studio kreatif multidisiplin dengan sentuhan visual segar, kolase analog yang rapi, dan tipografi berkarakter kuat tanpa gimmick futuristik berlebihan.',
+    moodTags: ['Fresh', 'Playful', 'Tactile', 'Bold Grid'],
+    visualDirection: {
+      photography:
+        'Dokumentasi behind-the-scenes studio, sketsa tangan asli di kertas, dan hasil cetak fisik yang tajam.',
+      lighting:
+        'Daylight bersih dengan sedikit bayangan tegas (soft-hard balance) agar warna pastel tetap hidup namun tidak pucat.',
+      composition:
+        'Asimetris terukur dengan grid modular yang jelas, memadukan ruang kosong lega dan elemen aksen yang playful.'
+    },
+    antiAiRules: [
+      'DILARANG memakai tekstur kertas/kolase AI yang terlihat acak tanpa logika lipatan atau potongan nyata.',
+      'Hindari karakter 3D clay/blob generik dengan warna pastel yang tidak memiliki konsep brand.',
+      'Pastikan setiap mockup cetak (poster, buku, packaging) punya perspektif dan teks yang akurat.'
+    ],
+    colors: [
+      { role: 'Primary', name: 'Sky Cobalt', hex: '#2563EB' },
+      { role: 'Secondary', name: 'Mint Foam', hex: '#A7F3D0' },
+      { role: 'Accent', name: 'Sunburst', hex: '#FACC15' },
+      { role: 'Neutral', name: 'Ink Black', hex: '#111827' }
+    ],
+    typography: [
+      {
+        level: 'Primary Heading',
+        font: 'Plus Jakarta Sans / Bold',
+        size: '38px — 52px',
+        usage: 'Display headline website, poster pameran, dan judul case study.',
+        sample: 'Ide Berani, Eksekusi Rapi.',
+        className: 'font-sans text-2xl sm:text-3xl font-black tracking-tight text-neutral-900'
+      },
+      {
+        level: 'Body Font',
+        font: 'Inter / Sans-Serif',
+        size: '14px — 15px',
+        usage: 'Narasi project, caption portofolio, dan presentasi klien.',
+        sample:
+          'Kami merancang identitas visual, kampanye digital, dan pengalaman ruang yang terasa dekat dan autentik.',
+        className: 'font-sans text-sm leading-relaxed text-neutral-600'
+      }
+    ],
+    dosAndDonts: [
+      {
+        id: 'ss-1',
+        category: 'Layout',
+        title: 'Grid Modular & White Space',
+        doDesc:
+          'Susun portofolio dalam kartu rounded dengan spacing lega agar karya klien jadi bintang utama.',
+        doImageUrl: '',
+        doVisualLabel: 'Clean Modular Bento Grid',
+        doVisualClass: 'bg-sky-50 text-sky-900 border border-sky-200',
+        dontDesc:
+          'Hindari menumpuk stiker, gradien, dan bentuk 3D mengambang di setiap sudut halaman.',
+        dontImageUrl: '',
+        dontVisualLabel: 'Cluttered AI Stickers',
+        dontVisualClass: 'bg-gradient-to-br from-fuchsia-500 via-yellow-400 to-blue-600 text-white'
+      }
+    ]
+  }
+];
+
+const CATEGORIES = ['All', 'Photography', 'Typography', 'Layout', 'Color'];
+
+// Pilihan icon berdasarkan tipe brand
+const BRAND_ICON_OPTIONS = [
+  { id: 'fmcg', label: 'FMCG' },
+  { id: 'beauty', label: 'Beauty' },
+  { id: 'corporate', label: 'Corporate' },
+  { id: 'fnb', label: 'F&B' },
+  { id: 'technology', label: 'Technology' },
+  { id: 'lifestyle', label: 'Lifestyle' },
+  { id: 'medic', label: 'Medic' }
+];
+
+// Helper render minimal Lucide icon per tipe brand
+function BrandIcon({ name, className = 'w-4 h-4' }) {
+  switch (name) {
+    case 'fmcg':
+      return <ShoppingBag className={className} />;
+    case 'beauty':
+    case 'sparkles':
+      return <Sparkles className={className} />;
+    case 'corporate':
+      return <Building2 className={className} />;
+    case 'fnb':
+    case 'coffee':
+      return <Coffee className={className} />;
+    case 'technology':
+    case 'cpu':
+      return <Cpu className={className} />;
+    case 'medic':
+      return <Stethoscope className={className} />;
+    case 'lifestyle':
+    case 'layers':
+    case 'sun':
+    default:
+      return <Sun className={className} />;
+  }
+}
+
+// Komponen Logo NARRATIV (SVG Wordmark tajam + opsi hover untuk upload logo custom)
+function NarrativLogo({ customLogo, onUploadLogo }) {
+  const fileInputRef = useRef(null);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => onUploadLogo(ev.target.result);
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="relative group inline-flex items-center">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+      <button
+        type="button"
+        onClick={() => fileInputRef.current?.click()}
+        title="Klik untuk upload/ganti logo Narrativ"
+        className="flex items-center gap-2 rounded-xl px-1 py-1 -ml-1 transition-colors hover:bg-black/5 focus:outline-none"
+      >
+        {customLogo ? (
+          <img
+            src={customLogo}
+            alt="Narrativ Logo"
+            className="h-5 w-auto max-w-[140px] object-contain"
+          />
+        ) : (
+          <svg
+            viewBox="0 0 180 28"
+            className="h-4.5 w-auto text-[#111111]"
+            fill="currentColor"
+            aria-label="NARRATIV"
+          >
+            <text
+              x="0"
+              y="22"
+              fontFamily="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+              fontWeight="900"
+              fontSize="24"
+              letterSpacing="0.14em"
+            >
+              NARRATIV
+            </text>
+          </svg>
+        )}
+        <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-900 text-white whitespace-nowrap">
+          <Upload className="w-2.5 h-2.5" /> Logo
+        </span>
+      </button>
+    </div>
+  );
+}
+
+export default function App() {
+  // State Brands tersimpan otomatis di localStorage
+  const [brands, setBrands] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_BRANDS);
+      return saved ? JSON.parse(saved) : INITIAL_BRANDS;
+    } catch {
+      return INITIAL_BRANDS;
+    }
+  });
+
+  // State Custom Logo Narrativ
+  const [customLogo, setCustomLogo] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_LOGO) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  // State Supabase config
+  const [supabaseConfig, setSupabaseConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_SUPABASE);
+      return saved ? JSON.parse(saved) : { url: '', anonKey: '' };
+    } catch {
+      return { url: '', anonKey: '' };
+    }
+  });
+
+  // Navigasi Sidebar: "Brands" vs "Archive"
+  // State brand aktif & tab
+  const [activeBrandId, setActiveBrandId] = useState(() => brands[0]?.id || null);
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'dosdonts' | 'colortype'
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [isEditing, setIsEditing] = useState(false);
+
+  // Dismiss state untuk kartu Supabase di kiri bawah
+  const [showPromoCard, setShowPromoCard] = useState(true);
+
+  // Modal Supabase & Toast
+  const [showSupabaseModal, setShowSupabaseModal] = useState(false);
+  const [sqlCopied, setSqlCopied] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  // Inject Google Font: DM Sans
+  useEffect(() => {
+    const id = 'google-font-dm-sans';
+    if (!document.getElementById(id)) {
+      const link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap';
+      document.head.appendChild(link);
+    }
+  }, []);
+
+  const showToast = (message) => {
+    setToast(message);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  // Persistensi otomatis ke localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_BRANDS, JSON.stringify(brands));
+    } catch {
+      // Abaikan jika melebihi kuota
+    }
+  }, [brands]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_SUPABASE, JSON.stringify(supabaseConfig));
+    } catch {
+      // Abaikan
+    }
+  }, [supabaseConfig]);
+
+  useEffect(() => {
+    try {
+      if (customLogo) localStorage.setItem(STORAGE_KEY_LOGO, customLogo);
+    } catch {
+      // Abaikan
+    }
+  }, [customLogo]);
+
+  // Daftar brand aktif
+  const visibleBrands = brands;
+
+  const activeBrand = useMemo(() => {
+    if (!activeBrandId) return null;
+    return brands.find((b) => b.id === activeBrandId) || null;
+  }, [brands, activeBrandId]);
+
+  const filteredRules = useMemo(() => {
+    if (!activeBrand) return [];
+    if (categoryFilter === 'All') return activeBrand.dosAndDonts;
+    return activeBrand.dosAndDonts.filter((r) => r.category === categoryFilter);
+  }, [activeBrand, categoryFilter]);
+
+  const isSupabaseConfigured = Boolean(
+    supabaseConfig.url.trim() && supabaseConfig.anonKey.trim()
+  );
+
+  // Helper update field brand aktif secara inline
+  const updateActiveBrand = (patch) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => (b.id === activeBrand.id ? { ...b, ...patch } : b))
+    );
+  };
+
+  const updateVisualDirection = (field, value) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id
+          ? { ...b, visualDirection: { ...b.visualDirection, [field]: value } }
+          : b
+      )
+    );
+  };
+
+  const updateAntiAiRule = (idx, value) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        const next = [...(b.antiAiRules || [])];
+        next[idx] = value;
+        return { ...b, antiAiRules: next };
+      })
+    );
+  };
+
+  const addAntiAiRule = () => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id
+          ? { ...b, antiAiRules: [...(b.antiAiRules || []), 'Tulis aturan anti-AI baru di sini...'] }
+          : b
+      )
+    );
+  };
+
+  const removeAntiAiRule = (idx) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        return { ...b, antiAiRules: (b.antiAiRules || []).filter((_, i) => i !== idx) };
+      })
+    );
+  };
+
+  // Upload / Ganti 4 gambar referensi square pada Brand Info
+  const handleGalleryImageUpload = (file, index) => {
+    if (!file || !file.type.startsWith('image/') || !activeBrand) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setBrands((prev) =>
+        prev.map((b) => {
+          if (b.id !== activeBrand.id) return b;
+          const next = Array.isArray(b.galleryImages)
+            ? [...b.galleryImages]
+            : ['', '', '', ''];
+          while (next.length < 4) next.push('');
+          next[index] = ev.target.result;
+          return { ...b, galleryImages: next };
+        })
+      );
+      showToast(`Gambar referensi #${index + 1} berhasil diperbarui!`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Inline CRUD Do's & Don'ts (terpisah untuk list DO dan list DON'T)
+  const addInlineDoItem = () => {
+    if (!activeBrand) return;
+    const newRule = {
+      id: `do-${Date.now()}`,
+      category: categoryFilter === 'All' ? 'Photography' : categoryFilter,
+      title: '',
+      doDesc: 'Tulis aturan DO baru di sini...',
+      dontDesc: ''
+    };
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id ? { ...b, dosAndDonts: [...b.dosAndDonts, newRule] } : b
+      )
+    );
+    showToast('Item DO baru ditambahkan.');
+  };
+
+  const addInlineDontItem = () => {
+    if (!activeBrand) return;
+    const newRule = {
+      id: `dont-${Date.now()}`,
+      category: categoryFilter === 'All' ? 'Photography' : categoryFilter,
+      title: '',
+      doDesc: '',
+      dontDesc: "Tulis aturan DON'T baru di sini..."
+    };
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id ? { ...b, dosAndDonts: [...b.dosAndDonts, newRule] } : b
+      )
+    );
+    showToast("Item DON'T baru ditambahkan.");
+  };
+
+  const updateRule = (ruleId, patch) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id
+          ? {
+              ...b,
+              dosAndDonts: b.dosAndDonts.map((r) => (r.id === ruleId ? { ...r, ...patch } : r))
+            }
+          : b
+      )
+    );
+  };
+
+  const deleteRule = (ruleId) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id
+          ? { ...b, dosAndDonts: b.dosAndDonts.filter((r) => r.id !== ruleId) }
+          : b
+      )
+    );
+    showToast('Aturan dihapus.');
+  };
+
+  const handleRuleImageUpload = (file, ruleId, field) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      updateRule(ruleId, { [field]: e.target.result });
+      showToast('Gambar referensi diunggah.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Inline CRUD Color Palette
+  const updateColor = (idx, patch) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        const nextColors = (b.colors || []).map((c, i) => (i === idx ? { ...c, ...patch } : c));
+        return { ...b, colors: nextColors };
+      })
+    );
+  };
+
+  const addInlineColor = () => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) =>
+        b.id === activeBrand.id
+          ? {
+              ...b,
+              colors: [...(b.colors || []), { role: 'Accent', name: 'New Color', hex: '#6366F1' }]
+            }
+          : b
+      )
+    );
+    showToast('Warna baru ditambahkan.');
+  };
+
+  const removeColor = (idx) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        return { ...b, colors: (b.colors || []).filter((_, i) => i !== idx) };
+      })
+    );
+  };
+
+  // Inline CRUD Typography
+  const updateTypography = (idx, patch) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => {
+        if (b.id !== activeBrand.id) return b;
+        const nextType = (b.typography || []).map((t, i) => (i === idx ? { ...t, ...patch } : t));
+        return { ...b, typography: nextType };
+      })
+    );
+  };
+
+  // Inline tambah Brand baru langsung dari sidebar & masuk Edit Mode
+  const handleCreateNewBrand = () => {
+    const newBrand = {
+      id: `brand-${Date.now()}`,
+      name: 'Brand Baru',
+      category: 'Lifestyle',
+      tagline: 'Tulis tagline karakter visual di sini',
+      status: 'Draft',
+      archived: false,
+      leadDesigner: 'Team Narrativ',
+      lastUpdated: 'Hari ini',
+      iconName: 'sparkles',
+      logoText: 'NB',
+      description: 'Jelaskan mood, tone, dan arah visual utama brand ini.',
+      moodTags: ['Clean', 'Modern'],
+      visualDirection: {
+        photography: 'Gunakan foto autentik dengan tekstur nyata.',
+        lighting: 'Pencahayaan natural dan konsisten.',
+        composition: 'Negative space lega untuk tipografi.'
+      },
+      antiAiRules: [
+        'Hindari pencahayaan neon oversaturated dan tekstur kulit terlalu plastik khas AI.'
+      ],
+      colors: [
+        { role: 'Primary', name: 'Primary', hex: '#111111' },
+        { role: 'Secondary', name: 'Secondary', hex: '#F4F4F2' },
+        { role: 'Accent', name: 'Accent', hex: '#34A853' },
+        { role: 'Neutral', name: 'Muted Gray', hex: '#6B7280' }
+      ],
+      typography: [
+        {
+          level: 'Primary Heading',
+          font: 'Inter / Plus Jakarta Sans',
+          size: '32px — 42px',
+          usage: 'Judul utama dan headline kampanye.',
+          sample: 'Judul Utama Brand Baru.',
+          className: 'font-sans text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900'
+        }
+      ],
+      dosAndDonts: []
+    };
+    setBrands((prev) => [...prev, newBrand]);
+    setActiveBrandId(newBrand.id);
+    setActiveTab('overview');
+    setIsEditing(true);
+    showToast('Brand baru ditambahkan — silakan langsung edit di kanan!');
+  };
+
+  // Helper copy ke clipboard
+  const copyToClipboard = async (text, msg) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    if (msg) showToast(msg);
+  };
+
+  // Export Brief ke Markdown
+  const handleExportBrief = () => {
+    if (!activeBrand) return;
+    let md = `# Brand Visual Guideline — ${activeBrand.name}\n`;
+    md += `> ${activeBrand.tagline} | Kategori: ${activeBrand.category} | Status: ${activeBrand.status}\n\n`;
+    md += `## 1. Visual Mood & Description\n${activeBrand.description}\n\n`;
+    md += `## 2. Visual Direction\n`;
+    md += `- **Photography:** ${activeBrand.visualDirection?.photography || '-'}\n`;
+    md += `- **Lighting:** ${activeBrand.visualDirection?.lighting || '-'}\n`;
+    md += `- **Composition:** ${activeBrand.visualDirection?.composition || '-'}\n\n`;
+    md += `## 3. Anti-AI Slop Rules\n`;
+    (activeBrand.antiAiRules || []).forEach((rule) => {
+      md += `- ${rule}\n`;
+    });
+    md += `\n## 4. Do's & Don'ts Visual\n`;
+    (activeBrand.dosAndDonts || []).forEach((item) => {
+      md += `\n### [${item.category}] ${item.title}\n`;
+      md += `- **DO:** ${item.doDesc}\n`;
+      md += `- **DON'T:** ${item.dontDesc}\n`;
+    });
+    md += `\n## 5. Color Palette\n`;
+    (activeBrand.colors || []).forEach((c) => {
+      md += `- **${c.role} (${c.name}):** \`${c.hex}\`\n`;
+    });
+    copyToClipboard(md, `Brief "${activeBrand.name}" disalin (Markdown)!`);
+  };
+
+  return (
+    <div
+      className="min-h-screen bg-[#F5F5F3] text-[#111111] flex selection:bg-[#111111] selection:text-white overflow-x-auto"
+      style={{ fontFamily: "'DM Sans', sans-serif" }}
+    >
+      {/* ALWAYS-VISIBLE LEFT SIDEBAR (Narrower 238px, no truncation) */}
+      <aside className="w-[238px] min-w-[238px] shrink-0 min-h-screen bg-[#F5F5F3] flex flex-col px-3.5 pt-6 pb-5 sticky top-0 h-screen">
+        {/* 1. Top Brand Wordmark */}
+        <div className="mb-6 px-1">
+          <NarrativLogo
+            customLogo={customLogo}
+            onUploadLogo={(dataUrl) => {
+              setCustomLogo(dataUrl);
+              showToast('Logo Narrativ berhasil diperbarui!');
+            }}
+          />
+          <p className="text-[11px] font-medium text-neutral-500 mt-1.5 leading-snug">
+            Narrativ Internal Brand Visual Guideline
+          </p>
+        </div>
+
+        {/* 2. Sidebar heading */}
+        <div className="px-1 mb-5">
+          <h2 className="text-[21px] font-semibold tracking-tight text-[#111111]">
+            Brands
+          </h2>
+        </div>
+
+        {/* 3. Stacked vertical pill navigation list */}
+        <nav className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+          {visibleBrands.map((brand) => {
+            const isSelected = activeBrand?.id === brand.id;
+            if (isSelected) {
+              return (
+                <div key={brand.id} className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveBrandId(brand.id);
+                      setCategoryFilter('All');
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-2 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] rounded-full py-2 px-3 text-left transition-all"
+                  >
+                    <BrandIcon
+                      name={brand.iconName}
+                      className="w-3.5 h-3.5 text-[#111111] shrink-0"
+                    />
+                    <span className="text-[13px] font-medium text-[#111111] whitespace-nowrap">
+                      {brand.name}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveBrandId(null)}
+                    title="Deselect brand"
+                    className="w-7 h-7 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex items-center justify-center text-neutral-500 hover:text-neutral-900 shrink-0 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={brand.id}
+                type="button"
+                onClick={() => {
+                  setActiveBrandId(brand.id);
+                  setCategoryFilter('All');
+                }}
+                className="w-full flex items-center justify-between gap-1.5 bg-black/[0.03] hover:bg-black/[0.06] rounded-full py-2 px-3 text-left transition-all"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <BrandIcon
+                    name={brand.iconName}
+                    className="w-3.5 h-3.5 text-neutral-500 shrink-0"
+                  />
+                  <span className="text-[13px] font-normal text-neutral-700 whitespace-nowrap">
+                    {brand.name}
+                  </span>
+                </div>
+                <span className="bg-white rounded-full px-2 py-0.5 text-[10px] font-medium text-neutral-500 shrink-0 whitespace-nowrap">
+                  {brand.status === 'Active' ? `${brand.dosAndDonts.length}` : brand.status}
+                </span>
+              </button>
+            );
+          })}
+
+          {visibleBrands.length === 0 && (
+            <div className="py-5 px-3 rounded-2xl bg-black/[0.02] text-center text-xs text-neutral-400">
+              Belum ada brand.
+            </div>
+          )}
+
+          {/* Compact "+ Add Brand" pill button */}
+          <button
+            type="button"
+            onClick={handleCreateNewBrand}
+            className="w-full mt-2 flex items-center justify-center gap-1.5 border border-dashed border-black/15 rounded-full py-2 px-3 text-[13px] text-neutral-500 hover:bg-white hover:text-[#111111] transition-all whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            Add Brand
+          </button>
+        </nav>
+
+        {/* 4. Bottom Pinned Supabase Card */}
+        {showPromoCard && (
+          <div className="mt-4 bg-white/70 rounded-3xl p-3.5 border border-black/[0.04] shrink-0">
+            <div className="flex items-start justify-between mb-2.5">
+              <span className="bg-[#E9FF45] text-[#111111] text-[10px] font-semibold px-2.5 py-0.5 rounded-full">
+                Supabase
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPromoCard(false)}
+                className="w-5 h-5 rounded-full bg-white/90 hover:bg-white flex items-center justify-center text-neutral-400 hover:text-neutral-700 transition-colors"
+                title="Tutup kartu"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+            <h4 className="text-[12.5px] font-bold text-[#111111] leading-snug">
+              Cloud Sync Ready
+            </h4>
+            <p className="text-[11px] text-neutral-500 mt-0.5 leading-relaxed">
+              Hubungkan database tim gratis.
+            </p>
+            <div className="flex items-center justify-between mt-3">
+              <span className="text-[10px] font-medium text-neutral-400">
+                {isSupabaseConfigured ? 'Keys saved' : 'Local mode'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowSupabaseModal(true)}
+                className="bg-white rounded-full px-3.5 py-1 text-[11px] font-semibold shadow-sm border border-black/5 hover:bg-neutral-50 transition-colors"
+              >
+                Setup
+              </button>
+            </div>
+          </div>
+        )}
+      </aside>
+
+      {/* MAIN RIGHT WORKSPACE */}
+      <main className="flex-1 min-w-[640px] px-7 lg:px-10 py-7 space-y-5">
+        <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="min-w-0">
+            {activeBrand ? (
+              isEditing ? (
+                <input
+                  type="text"
+                  value={activeBrand.name}
+                  onChange={(e) => updateActiveBrand({ name: e.target.value })}
+                  className="text-3xl font-normal tracking-tight text-[#111111] bg-white rounded-2xl px-3 py-0.5 border border-black/10 focus:outline-none focus:border-neutral-400"
+                />
+              ) : (
+                <h1 className="text-3xl font-normal tracking-tight text-[#111111]">
+                  {activeBrand.name}
+                </h1>
+              )
+            ) : (
+              <h1 className="text-3xl font-normal tracking-tight text-neutral-400">
+                Pilih brand di sebelah kiri
+              </h1>
+            )}
+          </div>
+
+          {/* Right Action Pills */}
+          {activeBrand && (
+            <div className="flex items-center gap-2 shrink-0 pt-2">
+              <button
+                type="button"
+                onClick={handleExportBrief}
+                className="px-4 py-2 rounded-full bg-white border border-black/5 hover:bg-neutral-50 text-[#111111] text-xs font-semibold flex items-center gap-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-all"
+              >
+                <FileText className="w-3.5 h-3.5 text-neutral-500" />
+                Export Brief
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(!isEditing);
+                  showToast(
+                    !isEditing
+                      ? 'Mode Edit aktif — klik langsung teks di kartu untuk mengedit.'
+                      : 'Semua perubahan tersimpan otomatis!'
+                  );
+                }}
+                className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  isEditing
+                    ? 'bg-[#111111] text-white shadow-sm'
+                    : 'bg-white border border-black/5 text-[#111111] hover:bg-neutral-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]'
+                }`}
+              >
+                {isEditing ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    Done Editing
+                  </>
+                ) : (
+                  <>
+                    <Edit3 className="w-3.5 h-3.5" />
+                    Edit Guideline
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </header>
+
+        {!activeBrand ? (
+          <div className="bg-white/70 rounded-[28px] border border-dashed border-black/10 p-16 text-center">
+            <Sparkles className="w-8 h-8 text-neutral-300 mx-auto mb-3" />
+            <p className="text-sm font-medium text-neutral-600">
+              Tidak ada brand yang dipilih. Klik salah satu pill brand di sidebar kiri atau klik{' '}
+              <span className="font-semibold text-[#111111]">+ Add Brand</span>.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Top Brand Info Section */}
+            <section className="space-y-4">
+              {/* Capsule Status & Tipe Brand */}
+              <div className="flex flex-wrap items-center gap-2">
+                {isEditing ? (
+                  <>
+                    <select
+                      value={activeBrand.status}
+                      onChange={(e) => updateActiveBrand({ status: e.target.value })}
+                      className="bg-[#E9FF45] text-[#111111] text-[11px] font-semibold px-3 py-1 rounded-full focus:outline-none"
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Draft">Draft</option>
+                      <option value="Review">Review</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={activeBrand.category}
+                      onChange={(e) => updateActiveBrand({ category: e.target.value })}
+                      placeholder="Tipe brand"
+                      className="px-3 py-1 rounded-full bg-white border border-black/10 text-xs font-medium text-[#111111] focus:outline-none"
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className="bg-[#E9FF45] text-[#111111] text-[11px] font-semibold px-3 py-1 rounded-full">
+                      {activeBrand.status}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-white border border-black/[0.06] text-xs font-medium text-neutral-700">
+                      {activeBrand.category}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Body Copy About Brand */}
+              <div>
+                {isEditing ? (
+                  <textarea
+                    rows={2}
+                    value={activeBrand.description}
+                    onChange={(e) => updateActiveBrand({ description: e.target.value })}
+                    placeholder="Deskripsi singkat tentang brand..."
+                    className="w-full p-3 rounded-2xl bg-white border border-black/10 text-sm text-neutral-800 leading-relaxed focus:outline-none resize-none"
+                  />
+                ) : (
+                  <p className="text-sm text-neutral-600 leading-relaxed max-w-3xl">
+                    {activeBrand.description}
+                  </p>
+                )}
+              </div>
+
+              {/* Body Copy Lead Designer & Last Update */}
+              <div className="text-xs text-neutral-500">
+                {isEditing ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-1.5">
+                      <span>Lead Designer:</span>
+                      <input
+                        type="text"
+                        value={activeBrand.leadDesigner || ''}
+                        onChange={(e) => updateActiveBrand({ leadDesigner: e.target.value })}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-black/10 text-xs text-neutral-800 focus:outline-none"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <span>Last Update:</span>
+                      <input
+                        type="text"
+                        value={activeBrand.lastUpdated || ''}
+                        onChange={(e) => updateActiveBrand({ lastUpdated: e.target.value })}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-black/10 text-xs text-neutral-800 focus:outline-none"
+                      />
+                    </label>
+                    <div className="flex items-center gap-1.5 bg-white border border-black/10 rounded-full px-3 py-1">
+                      <BrandIcon name={activeBrand.iconName} className="w-3.5 h-3.5 text-[#111111]" />
+                      <select
+                        value={activeBrand.iconName || 'lifestyle'}
+                        onChange={(e) => updateActiveBrand({ iconName: e.target.value })}
+                        className="text-xs font-medium text-[#111111] bg-transparent focus:outline-none"
+                      >
+                        {BRAND_ICON_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            Icon: {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : (
+                  <p>
+                    Lead Designer:{' '}
+                    <span className="font-medium text-neutral-800">
+                      {activeBrand.leadDesigner || 'Team Narrativ'}
+                    </span>{' '}
+                    · Last Update:{' '}
+                    <span className="font-medium text-neutral-800">
+                      {activeBrand.lastUpdated || 'Hari ini'}
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              {/* 4 Image Square Menyamping (No Slider, Bisa Diganti-Ganti) */}
+              <div className="grid grid-cols-4 gap-3 pt-1">
+                {[0, 1, 2, 3].map((idx) => {
+                  const imgSrc = activeBrand.galleryImages?.[idx] || '';
+                  return (
+                    <label
+                      key={idx}
+                      className={`group relative aspect-square rounded-2xl overflow-hidden border flex items-center justify-center transition-all ${
+                        imgSrc
+                          ? 'bg-white border-black/[0.06]'
+                          : 'bg-white/70 border-dashed border-black/15 hover:border-black/30 hover:bg-white'
+                      } cursor-pointer`}
+                      title="Klik untuk upload/ganti gambar"
+                    >
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) {
+                            handleGalleryImageUpload(e.target.files[0], idx);
+                          }
+                        }}
+                      />
+                      {imgSrc ? (
+                        <>
+                          <img
+                            src={imgSrc}
+                            alt={`${activeBrand.name} visual ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute inset-0 bg-black/40 backdrop-blur-[1px] flex flex-col items-center justify-center text-white text-[11px] font-medium gap-1">
+                            <Upload className="w-4 h-4" />
+                            <span>Ganti</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-1.5 text-neutral-400 group-hover:text-neutral-700 transition-colors p-2 text-center">
+                          <ImageIcon className="w-5 h-5" />
+                          <span className="text-[11px] font-medium">Upload {idx + 1}</span>
+                        </div>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Prominent Navigation Button Tabs (Directly Below 4 Square Images) */}
+            <div className="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-full bg-black/[0.04] border border-black/[0.04]">
+              {[
+                { id: 'overview', label: 'Overview & Direction', icon: Compass },
+                {
+                  id: 'dosdonts',
+                  label: "Do's & Don'ts",
+                  icon: CheckCircle2
+                },
+                { id: 'colortype', label: 'Color & Typography', icon: Palette }
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-5 py-2.5 rounded-full text-xs sm:text-[13px] font-semibold flex items-center gap-2 transition-all ${
+                      active
+                        ? 'bg-[#111111] text-white shadow-sm'
+                        : 'bg-white text-neutral-700 border border-black/10 hover:bg-neutral-50 hover:text-[#111111]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* TAB 1: OVERVIEW & DIRECTION */}
+            {activeTab === 'overview' && (
+              <div className="space-y-5">
+                {/* Hero Gradient Cards Row */}
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Card 1: Emerald-to-Amber Soft Gradient */}
+                  <div
+                    className="lg:col-span-6 rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[190px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 20% 10%, #F8CF78 0%, #98D69B 52%, #2FA858 100%)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-white/90">
+                        Visual Mood & Character
+                      </span>
+                      <Compass className="w-4 h-4 text-white/80" />
+                    </div>
+                    <div className="mt-4 space-y-2">
+                      <p className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white drop-shadow-xs">
+                        {activeBrand.tagline}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(activeBrand.moodTags || []).map((tag, i) => (
+                          <span
+                            key={i}
+                            className="px-2.5 py-0.5 rounded-full bg-white/25 backdrop-blur-sm text-[11px] font-medium text-white"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Peach-to-Orange Soft Gradient */}
+                  <div
+                    className="lg:col-span-6 rounded-[28px] p-6 text-white flex flex-col justify-between min-h-[190px] shadow-[0_8px_30px_rgba(0,0,0,0.04)]"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 15% 15%, #B8D4FE 0%, #F9B27A 48%, #F47A2A 100%)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-white/90">
+                        Anti-AI Slop Highlight
+                      </span>
+                      <ShieldAlert className="w-4 h-4 text-white/80" />
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      {(activeBrand.antiAiRules || []).slice(0, 2).map((rule, idx) => (
+                        <div
+                          key={idx}
+                          className="text-xs leading-snug bg-white/20 backdrop-blur-sm rounded-2xl px-3.5 py-2 text-white"
+                        >
+                          <span className="line-clamp-2">{rule}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {[
+                    { key: 'photography', title: 'Photography Direction', icon: Camera },
+                    { key: 'lighting', title: 'Lighting & Mood', icon: Sun },
+                    { key: 'composition', title: 'Composition', icon: Layout }
+                  ].map(({ key, title, icon: Icon }) => (
+                    <div
+                      key={key}
+                      className="bg-white rounded-[24px] p-6 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.02)]"
+                    >
+                      <div className="w-9 h-9 rounded-full bg-[#F5F5F3] flex items-center justify-center mb-4 text-[#111111]">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <h4 className="text-sm font-semibold text-[#111111] mb-2">{title}</h4>
+                      {isEditing ? (
+                        <textarea
+                          rows={4}
+                          value={activeBrand.visualDirection?.[key] || ''}
+                          onChange={(e) => updateVisualDirection(key, e.target.value)}
+                          className="w-full p-2.5 rounded-xl bg-[#F5F5F3] border border-black/10 text-xs text-neutral-800 leading-relaxed focus:outline-none focus:bg-white resize-none"
+                        />
+                      ) : (
+                        <p className="text-xs leading-relaxed text-neutral-500">
+                          {activeBrand.visualDirection?.[key]}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Full Anti-AI Slop Rules Card */}
+                <div className="bg-white rounded-[24px] p-6 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2.5">
+                      <ShieldAlert className="w-4 h-4 text-rose-500" />
+                      <h3 className="text-sm font-semibold text-[#111111]">
+                        Semua Aturan Anti-AI Slop
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {(activeBrand.antiAiRules || []).map((rule, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2.5 bg-[#F5F5F3]/70 rounded-2xl p-3.5 text-xs text-neutral-700"
+                      >
+                        <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                        {isEditing ? (
+                          <div className="flex-1 flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={rule}
+                              onChange={(e) => updateAntiAiRule(idx, e.target.value)}
+                              className="flex-1 bg-white rounded-lg px-2.5 py-1 text-xs focus:outline-none border border-black/10"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeAntiAiRule(idx)}
+                              className="p-1 text-neutral-400 hover:text-rose-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="leading-relaxed">{rule}</span>
+                        )}
+                      </div>
+                    ))}
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={addAntiAiRule}
+                        className="w-full py-2.5 rounded-full border border-dashed border-black/15 text-neutral-500 hover:bg-[#F5F5F3] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Anti-AI rule
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: DO'S & DON'TS (Two Separated Clean Text List Cards, No Visuals Per Point) */}
+            {activeTab === 'dosdonts' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
+                        categoryFilter === cat
+                          ? 'bg-[#111111] text-white'
+                          : 'bg-white text-neutral-500 hover:text-[#111111] border border-black/5'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {/* Left Card: DO's List */}
+                  <div className="bg-white rounded-3xl border border-emerald-200/70 shadow-[0_2px_12px_rgba(0,0,0,0.02)] overflow-hidden flex flex-col">
+                    <div className="px-6 py-4 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <h3 className="text-sm font-bold text-emerald-900">DO's</h3>
+                      </div>
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200/60">
+                        {filteredRules.filter((r) => (r.doDesc || '').trim() || isEditing).length} items
+                      </span>
+                    </div>
+
+                    <ul className="divide-y divide-black/[0.04] p-2 flex-1">
+                      {filteredRules
+                        .filter((r) => (r.doDesc || '').trim() || isEditing)
+                        .map((item) => (
+                          <li key={`do-${item.id}`} className="p-3.5 flex items-start gap-3">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              {isEditing ? (
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <select
+                                      value={item.category}
+                                      onChange={(e) =>
+                                        updateRule(item.id, { category: e.target.value })
+                                      }
+                                      className="px-2.5 py-0.5 rounded-full bg-[#F5F5F3] border border-black/10 text-[10px] font-semibold text-neutral-600 focus:outline-none"
+                                    >
+                                      {CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                                        <option key={cat} value={cat}>
+                                          {cat}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteRule(item.id)}
+                                      className="p-1 rounded-full text-neutral-400 hover:bg-rose-50 hover:text-rose-600"
+                                      title="Hapus item"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    value={item.doDesc}
+                                    onChange={(e) =>
+                                      updateRule(item.id, { doDesc: e.target.value })
+                                    }
+                                    className="w-full p-2 rounded-xl bg-[#F5F5F3] border border-black/10 text-xs text-neutral-800 focus:outline-none focus:bg-white resize-none"
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <p className="text-[13px] text-neutral-700 leading-relaxed">
+                                    {item.doDesc}
+                                  </p>
+                                  <span className="inline-block text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50/70 text-emerald-700">
+                                    {item.category}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+
+                      {filteredRules.filter((r) => (r.doDesc || '').trim()).length === 0 &&
+                        !isEditing && (
+                          <li className="py-10 text-center text-xs text-neutral-400">
+                            Belum ada aturan DO untuk kategori ini.
+                          </li>
+                        )}
+                    </ul>
+
+                    {isEditing && (
+                      <div className="p-3 pt-0">
+                        <button
+                          type="button"
+                          onClick={addInlineDoItem}
+                          className="w-full py-2.5 rounded-full border border-dashed border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Do
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right Card: DON'Ts List */}
+                  <div className="bg-white rounded-3xl border border-rose-200/70 shadow-[0_2px_12px_rgba(0,0,0,0.02)] overflow-hidden flex flex-col">
+                    <div className="px-6 py-4 bg-rose-50/70 border-b border-rose-100 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <XCircle className="w-4 h-4 text-rose-600" />
+                        <h3 className="text-sm font-bold text-rose-900">DON'Ts</h3>
+                      </div>
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-rose-700 border border-rose-200/60">
+                        {filteredRules.filter((r) => (r.dontDesc || '').trim() || isEditing).length} items
+                      </span>
+                    </div>
+
+                    <ul className="divide-y divide-black/[0.04] p-2 flex-1">
+                      {filteredRules
+                        .filter((r) => (r.dontDesc || '').trim() || isEditing)
+                        .map((item) => (
+                          <li key={`dont-${item.id}`} className="p-3.5 flex items-start gap-3">
+                            <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              {isEditing ? (
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <select
+                                      value={item.category}
+                                      onChange={(e) =>
+                                        updateRule(item.id, { category: e.target.value })
+                                      }
+                                      className="px-2.5 py-0.5 rounded-full bg-[#F5F5F3] border border-black/10 text-[10px] font-semibold text-neutral-600 focus:outline-none"
+                                    >
+                                      {CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                                        <option key={cat} value={cat}>
+                                          {cat}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteRule(item.id)}
+                                      className="p-1 rounded-full text-neutral-400 hover:bg-rose-50 hover:text-rose-600"
+                                      title="Hapus item"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    value={item.dontDesc}
+                                    onChange={(e) =>
+                                      updateRule(item.id, { dontDesc: e.target.value })
+                                    }
+                                    className="w-full p-2 rounded-xl bg-white border border-rose-200 text-xs text-neutral-800 focus:outline-none resize-none"
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <p className="text-[13px] text-neutral-700 leading-relaxed">
+                                    {item.dontDesc}
+                                  </p>
+                                  <span className="inline-block text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-50/70 text-rose-700">
+                                    {item.category}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+
+                      {filteredRules.filter((r) => (r.dontDesc || '').trim()).length === 0 &&
+                        !isEditing && (
+                          <li className="py-10 text-center text-xs text-neutral-400">
+                            Belum ada aturan DON'T untuk kategori ini.
+                          </li>
+                        )}
+                    </ul>
+
+                    {isEditing && (
+                      <div className="p-3 pt-0">
+                        <button
+                          type="button"
+                          onClick={addInlineDontItem}
+                          className="w-full py-2.5 rounded-full border border-dashed border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Don't
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: COLOR & TYPOGRAPHY */}
+            {activeTab === 'colortype' && (
+              <div className="space-y-5">
+                <div className="bg-white rounded-[24px] p-6 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
+                  <div className="flex items-center justify-between mb-5">
+                    <div className="flex items-center gap-2">
+                      <Palette className="w-4 h-4 text-[#111111]" />
+                      <h3 className="text-sm font-semibold text-[#111111]">Color Palette</h3>
+                    </div>
+                    <span className="text-[11px] text-neutral-400">
+                      {isEditing ? 'Edit warna langsung di kartu' : 'Klik untuk salin kode HEX'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    {(activeBrand.colors || []).map((color, idx) =>
+                      isEditing ? (
+                        <div
+                          key={idx}
+                          className="rounded-2xl border border-black/10 bg-[#F5F5F3]/50 p-3 space-y-2 relative"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => removeColor(idx)}
+                            className="absolute top-2 right-2 p-1 rounded-full bg-white text-neutral-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                          <input
+                            type="color"
+                            value={/^#[0-9A-Fa-f]{6}$/.test(color.hex) ? color.hex : '#111111'}
+                            onChange={(e) => updateColor(idx, { hex: e.target.value.toUpperCase() })}
+                            className="w-full h-16 rounded-xl cursor-pointer border-0 p-0 bg-transparent"
+                          />
+                          <input
+                            type="text"
+                            value={color.role}
+                            onChange={(e) => updateColor(idx, { role: e.target.value })}
+                            className="w-full text-[10px] uppercase font-semibold text-neutral-500 bg-white rounded-lg px-2 py-1 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={color.name}
+                            onChange={(e) => updateColor(idx, { name: e.target.value })}
+                            className="w-full text-xs font-semibold text-[#111111] bg-white rounded-lg px-2 py-1 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={color.hex}
+                            onChange={(e) => updateColor(idx, { hex: e.target.value })}
+                            className="w-full text-xs font-mono text-neutral-600 bg-white rounded-lg px-2 py-1 focus:outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => copyToClipboard(color.hex, `HEX ${color.hex} disalin!`)}
+                          className="group text-left rounded-2xl border border-black/[0.06] overflow-hidden bg-white hover:shadow-md transition-all"
+                        >
+                          <div
+                            className="h-24 w-full flex items-end justify-end p-2.5"
+                            style={{ backgroundColor: color.hex }}
+                          >
+                            <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 backdrop-blur-sm text-white text-[10px] font-medium px-2.5 py-1 rounded-full flex items-center gap-1">
+                              <Copy className="w-2.5 h-2.5" /> Copy
+                            </span>
+                          </div>
+                          <div className="p-3.5">
+                            <div className="text-[10px] uppercase tracking-wider font-semibold text-neutral-400">
+                              {color.role}
+                            </div>
+                            <div className="text-xs font-semibold text-[#111111] truncate mt-0.5">
+                              {color.name}
+                            </div>
+                            <div className="text-xs font-mono text-neutral-500 mt-1">
+                              {color.hex}
+                            </div>
+                          </div>
+                        </button>
+                      )
+                    )}
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={addInlineColor}
+                        className="min-h-[168px] rounded-2xl border border-dashed border-black/15 hover:bg-[#F5F5F3] text-neutral-500 text-xs font-medium flex flex-col items-center justify-center gap-1.5 transition-all"
+                      >
+                        <Plus className="w-4 h-4" /> Add color
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-[24px] p-6 border border-black/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.02)]">
+                  <div className="flex items-center gap-2 mb-5">
+                    <Type className="w-4 h-4 text-[#111111]" />
+                    <h3 className="text-sm font-semibold text-[#111111]">Typography Pairing</h3>
+                  </div>
+                  <div className="divide-y divide-black/[0.04]">
+                    {(activeBrand.typography || []).map((type, idx) => (
+                      <div
+                        key={idx}
+                        className="py-5 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-baseline gap-4"
+                      >
+                        <div className="md:w-56 shrink-0 space-y-1">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#F5F5F3] text-[10px] font-semibold uppercase tracking-wider text-neutral-600">
+                            {type.level}
+                          </span>
+                          {isEditing ? (
+                            <>
+                              <input
+                                type="text"
+                                value={type.font}
+                                onChange={(e) =>
+                                  updateTypography(idx, { font: e.target.value })
+                                }
+                                className="w-full text-xs font-semibold text-[#111111] bg-[#F5F5F3] rounded-lg px-2 py-1 focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={type.size}
+                                onChange={(e) =>
+                                  updateTypography(idx, { size: e.target.value })
+                                }
+                                className="w-full text-[11px] text-neutral-600 bg-[#F5F5F3] rounded-lg px-2 py-1 focus:outline-none"
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <div className="text-xs font-semibold text-[#111111]">{type.font}</div>
+                              <div className="text-[11px] text-neutral-500">{type.size}</div>
+                              <div className="text-[11px] text-neutral-400">{type.usage}</div>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          {isEditing ? (
+                            <textarea
+                              rows={2}
+                              value={type.sample}
+                              onChange={(e) =>
+                                updateTypography(idx, { sample: e.target.value })
+                              }
+                              className="w-full p-3 rounded-xl bg-[#F5F5F3] border border-black/10 text-sm text-neutral-800 focus:outline-none focus:bg-white resize-none"
+                            />
+                          ) : (
+                            <p className={type.className}>{type.sample}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* MODAL: SUPABASE SETUP & SCHEMA */}
+      {showSupabaseModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-neutral-200 shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-5 border-b border-neutral-100 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-2xl bg-[#E9FF45] text-[#111111] flex items-center justify-center">
+                  <Database className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#111111]">Supabase Setup & Schema</h3>
+                  <p className="text-[11px] text-neutral-500">
+                    Siap disambungkan ke proyek Supabase untuk sinkronisasi tim real-time.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSupabaseModal(false)}
+                className="p-2 rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5">
+              <div className="flex items-center justify-between p-4 rounded-2xl bg-[#F5F5F3] border border-black/[0.04]">
+                <div className="flex items-center gap-3">
+                  <Server className="w-4 h-4 text-neutral-500" />
+                  <div>
+                    <div className="text-xs font-bold text-[#111111]">
+                      Status: Demo / Local State
+                    </div>
+                    <p className="text-[11px] text-neutral-500">
+                      Semua edit inline & logo custom tersimpan otomatis di{' '}
+                      <code className="font-mono">localStorage</code>.
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#E9FF45] text-[#111111]">
+                  {isSupabaseConfigured ? 'Keys Saved' : 'Local Mode'}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    VITE_SUPABASE_URL
+                  </label>
+                  <input
+                    type="text"
+                    value={supabaseConfig.url}
+                    onChange={(e) =>
+                      setSupabaseConfig({ ...supabaseConfig, url: e.target.value })
+                    }
+                    placeholder="https://your-project-id.supabase.co"
+                    className="w-full px-4 py-2.5 text-xs font-mono border border-neutral-200 rounded-xl focus:outline-none focus:border-neutral-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    VITE_SUPABASE_ANON_KEY
+                  </label>
+                  <input
+                    type="password"
+                    value={supabaseConfig.anonKey}
+                    onChange={(e) =>
+                      setSupabaseConfig({ ...supabaseConfig, anonKey: e.target.value })
+                    }
+                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    className="w-full px-4 py-2.5 text-xs font-mono border border-neutral-200 rounded-xl focus:outline-none focus:border-neutral-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-neutral-800">
+                    SQL Schema (Supabase SQL Editor)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      copyToClipboard(SUPABASE_SQL_SCHEMA, 'SQL Schema disalin ke clipboard!');
+                      setSqlCopied(true);
+                      setTimeout(() => setSqlCopied(false), 2000);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-[11px] font-semibold flex items-center gap-1.5"
+                  >
+                    {sqlCopied ? (
+                      <Check className="w-3 h-3 text-[#E9FF45]" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    {sqlCopied ? 'Copied!' : 'Copy SQL'}
+                  </button>
+                </div>
+                <pre className="p-4 rounded-2xl bg-neutral-950 text-neutral-200 text-[11px] font-mono overflow-x-auto leading-relaxed max-h-56">
+                  {SUPABASE_SQL_SCHEMA}
+                </pre>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-neutral-100 bg-[#F5F5F3] flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSupabaseModal(false);
+                  showToast('Konfigurasi Supabase disimpan lokal.');
+                }}
+                className="px-5 py-2 rounded-full bg-[#111111] hover:bg-neutral-800 text-white text-xs font-semibold"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOAST NOTIFICATION */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 bg-[#111111] text-white px-4 py-2.5 rounded-full shadow-xl text-xs font-medium flex items-center gap-2">
+          <Check className="w-4 h-4 text-[#E9FF45]" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}
