@@ -2279,6 +2279,13 @@ export default function App() {
                       </>
                     )}
                   </button>
+                </div>
+                <pre className="p-4 rounded-2xl bg-[#111111] text-neutral-100 text-[11px] font-mono overflow-x-auto max-h-48 leading-relaxed">
+                  {SUPABASE_SQL_SCHEMA}
+                </pre>
+              </div>
+            </div>
+
             <div className="px-6 py-4 border-t border-neutral-100 flex items-center justify-between gap-2 bg-neutral-50/50">
               <button
                 type="button"
