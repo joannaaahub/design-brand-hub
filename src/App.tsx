@@ -860,6 +860,14 @@ export default function App() {
     }
   };
 
+  // Helper untuk mengedit field utama brand aktif (Nama, Status, Deskripsi, Lead Designer, dll.)
+  const updateActiveBrand = (patch) => {
+    if (!activeBrand) return;
+    setBrands((prev) =>
+      prev.map((b) => (b.id === activeBrand.id ? { ...b, ...patch } : b))
+    );
+  };
+
   const updateVisualDirection = (field, value) => {
     if (!activeBrand) return;
     setBrands((prev) =>
