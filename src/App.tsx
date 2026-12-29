@@ -30,14 +30,21 @@ import {
   Users
 } from 'lucide-react';
 
-// Storage keys untuk persistensi otomatis di localStorage
-const STORAGE_KEY_BRANDS = 'narrativ_superpower_brands_v4';
-const STORAGE_KEY_SUPABASE = 'narrativ_superpower_supabase_v4';
-const STORAGE_KEY_LOGO = 'narrativ_superpower_logo_v4';
+const STORAGE_KEY_BRANDS = 'narrativ_brand_hub_brands_v1';
+const STORAGE_KEY_LOGO = 'narrativ_brand_hub_logo_v1';
+const STORAGE_KEY_SUPABASE = 'narrativ_brand_hub_supabase_v1';
 
-// Helper aman untuk membaca Environment Variables tanpa import.meta (kompatibel ES2015 & Vercel)
+// Helper aman untuk membaca Environment Variables (Vite/Vercel + Preview fallback)
 const getEnvVar = (key) => {
   try {
+    if (key === 'VITE_SUPABASE_URL') {
+      const viteUrl = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL;
+      if (viteUrl) return viteUrl;
+    }
+    if (key === 'VITE_SUPABASE_ANON_KEY') {
+      const viteKey = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY;
+      if (viteKey) return viteKey;
+    }
     if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
       return window.__ENV__[key];
     }
